@@ -17,7 +17,7 @@ from .leave import LEAVE_LABEL, can_decide, managed_ids
 router = APIRouter(prefix="/api", tags=["dashboard"])
 
 CAPABILITIES = {
-    "employee": ["See tasks the AI found in your work email, and tasks assigned to you", "See your tasks, Google Calendar, leave and holidays on one calendar", "Apply for leave and see who's away", "See your profile and who you report to", "See your teammates and how to reach them",
+    "employee": ["See tasks the AI found in your work email, and tasks assigned to you", "See your tasks, Google Calendar, leave and holidays on one calendar", "Find a time everyone is free and send meeting invites", "Apply for leave and see who's away", "See your profile and who you report to", "See your teammates and how to reach them",
                  "Change your password and see your last sign-in"],
     "team_lead": ["See your own tasks from email, and how busy each team member is (counts only)", "Assign tasks to your team and follow them up", "Approve or decline your team's leave", "See everyone in your team and their contact details", "Spot new joiners and team members who haven't signed in yet",
                   "See who you report to"],
@@ -64,6 +64,8 @@ def dashboard(user: dict = Depends(ready_user)) -> dict:
                         "days": lv["days"], "status": lv["status"]}
                        for lv in db.leaves.find({"user_id": me, "status": {"$in": ["pending", "approved"]}, "end_date": {"$gte": ds}}).sort("start_date", 1).limit(4)]
     out["away"] = who_is_away(user)
+    from .meetings import upcoming_for
+    out["meetings_next"] = upcoming_for(me)
     out["assigned_to_me"] = {"open": db.tasks.count_documents({"user_id": me, "assigned_by": {"$nin": [None, me]}, "status": {"$in": ["open", "in_progress", "blocked"]}}),
                              "overdue": db.tasks.count_documents({"user_id": me, "assigned_by": {"$nin": [None, me]}, "status": {"$in": ["open", "in_progress", "blocked"]}, "due_date": {"$lt": ds, "$ne": None}})}
     if role != "employee":

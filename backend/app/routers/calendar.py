@@ -42,9 +42,13 @@ def calendar(start: date, end: date, team: bool = True, user: dict = Depends(rea
                        "end_date": lv["end_date"], "half_day": lv.get("half_day", False), "status": lv["status"]})
     holidays = [{"id": h["_id"], "date": h["date"], "name": h["name"], "optional": h.get("optional", False)}
                 for h in db.holidays.find({"date": {"$gte": s, "$lte": e}}).sort("date", 1)]
+    from .meetings import meetings_between
+    meetings = meetings_between(me, s, e)
+    booked = {(m["date"], m["start"], m["title"]) for m in meetings}
+    events = [ev for ev in events if (ev["start_date"], ev["start_time"], ev["title"]) not in booked]  # the Google copy of an invite
     acct = db.gmail_accounts.find_one({"user_id": me})
     cal_on = bool(acct) and google.CALENDAR_SCOPE in acct.get("scopes", [])
-    return {"today": today().isoformat(), "tasks": tasks, "events": events, "leaves": leaves, "holidays": holidays,
+    return {"today": today().isoformat(), "tasks": tasks, "events": events, "leaves": leaves, "holidays": holidays, "meetings": meetings,
             "google": {"connected": cal_on, "synced_at": acct["cal_synced_at"].isoformat() if cal_on and acct.get("cal_synced_at") else None,
                        "error": acct.get("cal_error") if cal_on else None, "push_tasks": bool(acct and acct.get("push_tasks")),
                        "push_leave": bool(acct and acct.get("push_leave", True)), "google_account": bool(acct)}}

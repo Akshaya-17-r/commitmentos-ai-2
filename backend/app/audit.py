@@ -30,6 +30,8 @@ LABELS = {
     "import_applied": "Imported from a file",
     "import_undone": "Undid an import",
     "task_assigned": "Assigned a task",
+    "meeting_scheduled": "Scheduled a meeting",
+    "meeting_cancelled": "Cancelled a meeting",
 }
 
 
