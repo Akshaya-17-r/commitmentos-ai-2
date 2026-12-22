@@ -14,7 +14,8 @@ for line in example.read_text(encoding="utf-8").splitlines():
     m = re.match(r"^([A-Z_]+)=", line)
     if m and not re.search(rf"(?m)^{m.group(1)}=", text):
         text += ("" if text.endswith("\n") or not text else "\n") + line + "\n"
-generated = {"JWT_SECRET": lambda: secrets.token_urlsafe(48), "TOKEN_ENCRYPTION_KEY": lambda: Fernet.generate_key().decode()}
+generated = {"JWT_SECRET": lambda: secrets.token_urlsafe(48), "TOKEN_ENCRYPTION_KEY": lambda: Fernet.generate_key().decode(),
+             "N8N_SECRET": lambda: secrets.token_urlsafe(32), "N8N_INTAKE_KEY": lambda: secrets.token_urlsafe(32)}
 for key, make in generated.items():
     if re.search(rf"(?m)^{key}=\s*$", text):
         text = re.sub(rf"(?m)^{key}=\s*$", f"{key}={make()}", text)

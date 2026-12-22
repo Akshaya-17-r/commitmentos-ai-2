@@ -1,0 +1,101 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bot, Cable, CheckCircle2, CircleAlert, Mail, RefreshCw, Workflow } from "lucide-react";
+import { toast } from "sonner";
+import { get, post } from "@/lib/api";
+import { fmtDateTime } from "@/lib/utils";
+import { Badge, Button, Card, CardBody, CardHeader, PageHeader, Spinner } from "@/components/ui";
+
+interface St {
+  ai: { provider: string; gemini_key: boolean; gemini_model: string; ollama_url: string; ollama_model: string; fallback: boolean; ollama_running?: boolean; ollama_models?: string[]; ollama_has_model?: boolean };
+  google: { configured: boolean; connected_people: number };
+  jira: { configured: boolean; last_sync_at: string | null; last_error: string | null };
+  n8n: { webhook: boolean; signed: boolean; intake: boolean; deliveries: { event: string; at: string; status: number | null; error: string | null }[] };
+  slack?: { configured: boolean; socket: boolean; connected: boolean | null; digest_channel: string | null; read_channels: string[]; last_error: string | null; matched_people: number };
+  teams?: { webhook: boolean; graph: boolean; connected_people: number };
+}
+
+const Ok = ({ ok, children }: { ok: boolean; children: React.ReactNode }) => (
+  <div className="flex items-center gap-2 text-sm">{ok ? <CheckCircle2 className="size-4 text-success" /> : <CircleAlert className="size-4 text-warning" />}<span>{children}</span></div>
+);
+
+export default function IntegrationsPage() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["integrations"], queryFn: () => get<St>("/integrations/status"), refetchInterval: 15_000 });
+  const ping = useMutation({ mutationFn: () => post("/integrations/n8n/test"), onSuccess: () => { toast.success("Test event sent. Check n8n."); setTimeout(() => qc.invalidateQueries({ queryKey: ["integrations"] }), 1500); }, onError: (e) => toast.error((e as Error).message) });
+  if (q.isLoading || !q.data) return <Spinner />;
+  const { ai, google, jira, n8n, slack, teams } = q.data;
+  return (
+    <div>
+      <PageHeader title="Integrations" description="What CommitmentOS is connected to. Keys live only in backend/.env on this computer; change them there and restart." action={<Button variant="outline" onClick={() => q.refetch()}><RefreshCw />Check again</Button>} />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader title="AI" icon={Bot} description={ai.provider === "ollama" ? "Local model through Ollama: email text never leaves this computer." : "Google Gemini."} />
+          <CardBody className="space-y-2">
+            <Ok ok>Using <b>{ai.provider === "ollama" ? `Ollama · ${ai.ollama_model}` : `Gemini · ${ai.gemini_model}`}</b> (AI_PROVIDER)</Ok>
+            {ai.provider === "ollama" && (<>
+              <Ok ok={!!ai.ollama_running}>{ai.ollama_running ? `Ollama is running at ${ai.ollama_url}` : `Ollama isn't running at ${ai.ollama_url}. Open the Ollama app or run: ollama serve`}</Ok>
+              {ai.ollama_running && <Ok ok={!!ai.ollama_has_model}>{ai.ollama_has_model ? `${ai.ollama_model} is installed` : `Run: ollama pull ${ai.ollama_model}`}</Ok>}
+              <Ok ok={ai.gemini_key || !ai.fallback}>{ai.fallback ? (ai.gemini_key ? "Falls back to Gemini when Ollama is off" : "No Gemini key, so no fallback when Ollama is off") : "No fallback (AI_FALLBACK_TO_GEMINI=false)"}</Ok>
+            </>)}
+            {ai.provider !== "ollama" && <Ok ok={ai.gemini_key}>{ai.gemini_key ? "Gemini key is set" : "Add GEMINI_API_KEY, or set AI_PROVIDER=ollama"}</Ok>}
+            <p className="pt-1 text-xs text-muted">Email and chat messages go through a LangGraph pipeline: quick checks skip newsletters and automated mail before any AI call, then the AI's tasks are checked and de-duplicated.</p>
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader title="Google (Gmail + Calendar)" icon={Mail} />
+          <CardBody className="space-y-2">
+            <Ok ok={google.configured}>{google.configured ? "Google sign-in is set up" : "Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET"}</Ok>
+            <Ok ok={google.connected_people > 0}>{google.connected_people} {google.connected_people === 1 ? "person has" : "people have"} connected Google</Ok>
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader title="Jira" icon={Cable} />
+          <CardBody className="space-y-2">
+            <Ok ok={jira.configured}>{jira.configured ? "Jira token is set" : "Add JIRA_BASE_URL, JIRA_EMAIL and JIRA_API_TOKEN"}</Ok>
+            {jira.configured && <Ok ok={!jira.last_error}>{jira.last_error || `Last read ${fmtDateTime(jira.last_sync_at)}`}</Ok>}
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader title="n8n" icon={Workflow} description="Every notification is also sent to n8n as a signed event, and n8n can add tasks." action={n8n.webhook ? <Button size="sm" variant="outline" onClick={() => ping.mutate()} loading={ping.isPending}>Send test event</Button> : undefined} />
+          <CardBody className="space-y-2">
+            <Ok ok={n8n.webhook}>{n8n.webhook ? "Events go to N8N_WEBHOOK_URL" : "Set N8N_WEBHOOK_URL (e.g. http://localhost:5678/webhook/commitmentos)"}</Ok>
+            <Ok ok={n8n.signed}>{n8n.signed ? "Events are signed (N8N_SECRET)" : "Set N8N_SECRET so n8n can check events are real"}</Ok>
+            <Ok ok={n8n.intake}>{n8n.intake ? "n8n can create tasks at /api/integrations/tasks" : "Set N8N_INTAKE_KEY to let n8n create tasks"}</Ok>
+            {n8n.deliveries.length > 0 && (
+              <ul className="mt-2 divide-y rounded-lg border text-xs">
+                {n8n.deliveries.slice(0, 6).map((d, i) => (
+                  <li key={i} className="flex items-center gap-2 px-3 py-1.5"><span className="flex-1 truncate font-mono">{d.event}</span><span className="text-muted">{fmtDateTime(d.at)}</span>
+                    <Badge tone={d.status && d.status < 300 ? "success" : "danger"}>{d.status && d.status < 300 ? "delivered" : d.error || `HTTP ${d.status}`}</Badge></li>
+                ))}
+              </ul>
+            )}
+          </CardBody>
+        </Card>
+        {slack && (
+          <Card>
+            <CardHeader title="Slack" icon={Cable} />
+            <CardBody className="space-y-2">
+              <Ok ok={slack.configured}>{slack.configured ? "Slack bot token is set" : "Add SLACK_BOT_TOKEN (and SLACK_APP_TOKEN for commands)"}</Ok>
+              {slack.configured && <>
+                <Ok ok={slack.socket && slack.connected !== false}>{slack.socket ? (slack.connected ? "/commitment and buttons are live (Socket Mode)" : "Socket Mode is starting…") : "Add SLACK_APP_TOKEN to use /commitment and buttons"}</Ok>
+                <Ok ok={slack.matched_people > 0}>{slack.matched_people} people found in Slack by email</Ok>
+                <Ok ok={!!slack.digest_channel}>{slack.digest_channel ? `Daily digest goes to ${slack.digest_channel}` : "Set SLACK_DIGEST_CHANNEL for a daily digest"}</Ok>
+                <Ok ok={slack.read_channels.length > 0}>{slack.read_channels.length ? `AI reads ${slack.read_channels.join(", ")} for tasks` : "Set SLACK_READ_CHANNELS to turn messages into tasks"}</Ok>
+                {slack.last_error && <Ok ok={false}>{slack.last_error}</Ok>}
+              </>}
+            </CardBody>
+          </Card>
+        )}
+        {teams && (
+          <Card>
+            <CardHeader title="Microsoft Teams" icon={Cable} />
+            <CardBody className="space-y-2">
+              <Ok ok={teams.webhook}>{teams.webhook ? "Messages and digests go through your Teams Workflow" : "Add TEAMS_WORKFLOW_URL for DMs and digests"}</Ok>
+              <Ok ok={teams.graph}>{teams.graph ? `${teams.connected_people} people connected Microsoft for chat reading` : "Add MS_CLIENT_ID and MS_CLIENT_SECRET to read Teams chats"}</Ok>
+            </CardBody>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}

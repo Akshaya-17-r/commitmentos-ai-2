@@ -14,7 +14,6 @@ import re
 import uuid
 from datetime import date, datetime, timedelta, timezone
 
-import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, ValidationError
 
@@ -297,26 +296,11 @@ class ChatIn(BaseModel):
     messages: list[Msg] = Field(min_length=1, max_length=30)
 
 
-def _call(payload: dict) -> dict:
-    s = get_settings()
-    try:
-        with httpx.Client(timeout=60, transport=ai.transport) as c:
-            r = c.post(ai.API.format(model=s.gemini_model), json=payload, headers={"x-goog-api-key": s.gemini_api_key})
-    except httpx.HTTPError as e:
-        raise ai.AIError("Couldn't reach Gemini. Check your internet connection.") from e
-    if r.status_code != 200:
-        raise ai.AIError(ai._reason(r, s.gemini_model))
-    try:
-        return r.json()["candidates"][0]["content"]
-    except (KeyError, IndexError, ValueError) as e:
-        raise ai.AIError("Gemini gave an answer that couldn't be read. Try again.") from e
-
-
 @router.post("/chat")
 def chat(body: ChatIn, user: dict = Depends(ready_user)) -> dict:
     s = get_settings()
     if not s.ai_configured:
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The assistant needs GEMINI_API_KEY in backend/.env.")
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "The assistant needs AI: set GEMINI_API_KEY, or AI_PROVIDER=ollama, in backend/.env.")
     if body.messages[-1].role != "user":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The last message must be yours.")
     from zoneinfo import ZoneInfo
@@ -324,35 +308,23 @@ def chat(body: ChatIn, user: dict = Depends(ready_user)) -> dict:
     leader = user["role"] in LEADER
     system = SYSTEM.format(name=user["name"], role=ROLE_LABELS[user["role"]], today=now.date().isoformat(), weekday=now.strftime("%A"),
                            tz=s.timezone, lead=", and the work of the people they lead" if leader else "")
-    contents = [{"role": "user" if m.role == "user" else "model", "parts": [{"text": m.text}]} for m in body.messages[-20:]]
-    tools = [{"functionDeclarations": TOOLS_ALL + (TOOLS_LEADER if leader else [])}]
+    tools = TOOLS_ALL + (TOOLS_LEADER if leader else [])
     actions: list[dict] = []
-    used: list[str] = []
-    for _ in range(MAX_STEPS):
+
+    def run(name: str, args: dict) -> dict:
         try:
-            content = _call({"systemInstruction": {"parts": [{"text": system}]}, "contents": contents, "tools": tools,
-                             "generationConfig": {"temperature": 0.2}})
-        except ai.AIError as e:
-            raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
-        parts = content.get("parts") or []
-        calls = [p["functionCall"] for p in parts if "functionCall" in p]
-        if not calls:
-            text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
-            return {"reply": text or "I couldn't find an answer to that.", "actions": actions, "tools_used": used}
-        contents.append({"role": "model", "parts": parts})  # kept as-is (includes any thought signatures)
-        responses = []
-        for call in calls:
-            name, args = call.get("name", ""), call.get("args") or {}
-            used.append(name)
-            try:
-                result = run_tool(name, args, user, actions)
-            except HTTPException as e:
-                result = {"error": e.detail}
-            except Exception:  # a tool failing must not break the chat
-                result = {"error": "That didn't work. Try asking another way."}
-            responses.append({"functionResponse": {"name": name, "response": json.loads(json.dumps(result, default=str))}})
-        contents.append({"role": "user", "parts": responses})
-    return {"reply": "That took too many steps. Try asking something more specific.", "actions": actions, "tools_used": used}
+            result = run_tool(name, args, user, actions)
+        except HTTPException as e:
+            result = {"error": e.detail}
+        except Exception:  # a tool failing must not break the chat
+            result = {"error": "That didn't work. Try asking another way."}
+        return json.loads(json.dumps(result, default=str))
+
+    try:
+        reply, used = ai.tool_chat(system, [{"role": m.role, "text": m.text} for m in body.messages[-20:]], tools, run, MAX_STEPS)
+    except ai.AIError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    return {"reply": reply or "I couldn't find an answer to that.", "actions": actions, "tools_used": used}
 
 
 class ConfirmIn(BaseModel):

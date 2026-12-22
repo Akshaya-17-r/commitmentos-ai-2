@@ -6,7 +6,7 @@ import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from . import ai, google
+from . import ai, google, pipeline
 from .config import get_settings
 from .db import get_db
 
@@ -91,7 +91,7 @@ def analyse_pending(user: dict) -> dict:
                               "ai_attempts": {"$lt": MAX_AI_ATTEMPTS}}).sort("received_at", 1).limit(PER_SYNC)
     for e in list(pending):
         try:
-            res = ai.analyse_email(e, user)
+            res = pipeline.analyse({**e, "source": "gmail"}, user)
         except ai.AIError as err:
             db.emails.update_one({"_id": e["_id"]}, {"$set": {"status": "failed", "ai_error": str(err)}, "$inc": {"ai_attempts": 1}})
             out["error"] = str(err)

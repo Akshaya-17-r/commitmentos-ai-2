@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { Bell, Sparkles, CalendarCheck, CalendarClock, CalendarDays, ClipboardList, KanbanSquare, FileSpreadsheet, History, LayoutDashboard, Mail, PartyPopper, TreePalm, LogOut, Menu, Moon, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
+import { Bell, Plug, Sparkles, CalendarCheck, CalendarClock, CalendarDays, ClipboardList, KanbanSquare, FileSpreadsheet, History, LayoutDashboard, Mail, PartyPopper, TreePalm, LogOut, Menu, Moon, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import { cn, fmtDateTime } from "@/lib/utils";
@@ -67,6 +67,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/holidays", label: "Holidays", icon: PartyPopper },
     { to: "/employees", label: "Employees", icon: UserCog },
     { to: "/import", label: "Import from Excel", icon: FileSpreadsheet },
+    { to: "/integrations", label: "Integrations", icon: Plug },
     { to: "/activity", label: "Sign-in activity", icon: History },
     { to: "/profile", label: "My profile", icon: UserRound },
   ],
@@ -105,7 +106,7 @@ export default function AppShell() {
           </NavLink>
         ))}
       </nav>
-      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 8 · Assistant</div>
+      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 9 · AI engine</div>
     </aside>
   );
 

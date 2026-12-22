@@ -1,0 +1,65 @@
+{
+  "name": "CommitmentOS events",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "commitmentos",
+        "responseMode": "onReceived",
+        "options": { "rawBody": true }
+      },
+      "name": "CommitmentOS event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "commitmentos-events"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Check the event really came from CommitmentOS (needs NODE_FUNCTION_ALLOW_BUILTIN=crypto).\n// Put the same value as N8N_SECRET in backend/.env here:\nconst SECRET = 'paste-your-N8N_SECRET-here';\nconst crypto = require('crypto');\nconst out = [];\nfor (const item of $input.all()) {\n  const raw = item.binary && item.binary.data ? Buffer.from(item.binary.data.data, 'base64') : Buffer.from(JSON.stringify(item.json.body));\n  const sig = (item.json.headers || {})['x-commitmentos-signature'] || '';\n  const want = 'sha256=' + crypto.createHmac('sha256', SECRET).update(raw).digest('hex');\n  const ok = sig.length === want.length && crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want));\n  const ev = item.json.body || {};\n  out.push({ json: { verified: ok, event: ev.event, to: (ev.data || {}).to, title: (ev.data || {}).title, body: (ev.data || {}).body, data: ev.data } });\n}\nreturn out;"
+      },
+      "name": "Verify signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {},
+      "name": "Your action here (Gmail, Sheets, WhatsApp…)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [480, 0]
+    },
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "weeks", "triggerAtDay": [5], "triggerAtHour": 10 }] }
+      },
+      "name": "Every Friday 10:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 240]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8000/api/integrations/tasks",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"employee\": \"E001\",\n  \"title\": \"Submit this week's timesheet\",\n  \"due_date\": \"{{ $now.toFormat('yyyy-MM-dd') }}\",\n  \"due_time\": \"18:00\",\n  \"priority\": \"medium\",\n  \"source_label\": \"n8n: Friday timesheet\"\n}",
+        "options": {}
+      },
+      "name": "Create task in CommitmentOS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 240]
+    }
+  ],
+  "connections": {
+    "CommitmentOS event": { "main": [[{ "node": "Verify signature", "type": "main", "index": 0 }]] },
+    "Verify signature": { "main": [[{ "node": "Your action here (Gmail, Sheets, WhatsApp…)", "type": "main", "index": 0 }]] },
+    "Every Friday 10:00": { "main": [[{ "node": "Create task in CommitmentOS", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

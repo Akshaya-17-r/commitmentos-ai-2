@@ -77,6 +77,7 @@ def public_task(t: dict) -> dict:
         "assigned_by": t.get("assigned_by"), "assigned_by_name": t.get("assigned_by_name"),
         "updates": [{"at": iso(u["at"]), "by": u.get("by_name"), "status": u.get("status"), "text": u.get("text")} for u in (t.get("updates") or [])[-10:]],
         "created_at": iso(t.get("created_at")), "completed_at": iso(t.get("completed_at")),
+        "automation": t.get("automation"),
         "jira_key": t.get("jira_key"), "jira_url": t.get("jira_url"), "jira_status": t.get("jira_status"), "jira_sprint": t.get("jira_sprint"),
         "in_google_calendar": bool(t.get("google_event_id")), "calendar_link": t.get("calendar_link"),
         "calendar_conflicts": t.get("calendar_conflicts") or [],

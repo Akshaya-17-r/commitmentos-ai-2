@@ -64,7 +64,7 @@ def _field_ids(c: httpx.Client) -> dict[str, str]:
 def fetch_issues(jql: str) -> list[dict]:
     with _client() as c:
         ids = _field_ids(c)
-        fields = ["summary", "status", "assignee", "duedate", "priority", "issuetype", "project", "updated", "resolutiondate"]
+        fields = ["summary", "status", "assignee", "labels", "duedate", "priority", "issuetype", "project", "updated", "resolutiondate"]
         fields += [v for v in ids.values()]
         issues, token, seen = [], None, set()
         for _ in range(MAX_PAGES):
@@ -100,7 +100,20 @@ def _shape(i: dict, ids: dict[str, str]) -> dict:
         "type": (f.get("issuetype") or {}).get("name"), "project": (f.get("project") or {}).get("key"),
         "sprint": {"id": sprint.get("id"), "name": sprint.get("name"), "state": sprint.get("state"), "end": (sprint.get("endDate") or "")[:10] or None} if sprint else None,
         "points": float(pts) if isinstance(pts, (int, float)) else None,
+        "labels": f.get("labels") or [],
     }
+
+
+def owner_from_labels(i: dict) -> None:
+    """No assignee but a label like owner-meera-iyer: treat "Meera Iyer" as the assignee."""
+    prefix = get_settings().jira_owner_label_prefix.lower()
+    if i["assignee_id"] or not prefix:
+        return
+    for lab in i.get("labels", []):
+        if lab.lower().startswith(prefix) and len(lab) > len(prefix):
+            name = " ".join(w.capitalize() for w in lab[len(prefix):].replace("_", "-").split("-") if w)
+            i.update(assignee_id=f"label:{lab.lower()}", assignee_name=name, assignee_email=None)
+            return
 
 
 def match_people(issues: list[dict]) -> dict[str, str | None]:
@@ -143,6 +156,8 @@ def sync() -> dict:
             msg = str(e) if isinstance(e, JiraError) else "Couldn't reach Jira. Check JIRA_BASE_URL and your internet connection."
             db.settings.update_one({"_id": "jira"}, {"$set": {"last_error": msg, "last_error_at": datetime.now(timezone.utc)}}, upsert=True)
             return {"error": msg}
+        for i in issues:
+            owner_from_labels(i)
         people = match_people(issues)
         now = datetime.now(timezone.utc)
         base = s.jira_base_url.rstrip("/")

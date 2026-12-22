@@ -11,7 +11,10 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 | 5 | Delegation and follow-ups: leads assign tasks, people post updates, automatic reminders, overload warnings, notification bell | Done |
 | 6 | Meeting scheduler: free slots from everyone's Google Calendar (free/busy only), organizer approves before invites | Done |
 | 7 | Jira sync: issues into My tasks and the calendar, sprint workload on dashboards | Done |
-| 8 | AI assistant chat over your own data; asks before changing anything | **Done** |
+| 8 | AI assistant chat over your own data; asks before changing anything | Done |
+| 9 | AI engine: Gemini or local Ollama, LangGraph pipeline, n8n events and task intake | **Done** |
+| 10 | Projects: members, Kanban, milestones and timeline, Jira link, health and AI report | Next |
+| 11 | Slack and Microsoft Teams: notifications, digests, messages into tasks, assistant in Slack | Planned |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
@@ -181,6 +184,26 @@ The **Assistant** page answers plain questions like "what's due this week?", "wh
 - Text from emails, Jira and colleagues is passed to the model as data, with an instruction never to follow orders found in it. Gemini only ever *suggests* a change; the app makes it after your Confirm.
 - The chat is kept only in your browser tab. Nothing from it is stored on the server except unconfirmed proposals.
 
+## AI engine, LangGraph and n8n (Phase 9)
+
+**Gemini or Ollama.** Set `AI_PROVIDER=ollama` in `backend\.env` to run every AI feature (email reading, imports, summaries, the assistant) on your own computer with Ollama: nothing leaves the laptop.
+1. Install Ollama from https://ollama.com and run `ollama pull qwen3:8b` (fits an 8 GB GPU; `qwen3:4b` is faster).
+2. In `backend\.env`: `AI_PROVIDER=ollama`, `OLLAMA_MODEL=qwen3:8b`. Restart.
+3. If Ollama isn't running and a Gemini key is set, CommitmentOS uses Gemini instead (`AI_FALLBACK_TO_GEMINI=true`); set it to `false` to never send anything to Google.
+HR's **Integrations** page shows which AI is used, whether Ollama is running and whether the model is installed.
+
+**LangGraph pipeline.** Email (and, in Phase 11, Slack and Teams messages) goes through a small LangGraph graph: *triage* skips mailing lists, bulk mail and automated senders without calling the AI → *extract* (one AI call) → *validate* (every date, time and field checked) → *dedupe* (drops tasks you already have open).
+
+**n8n.** Every notification (task assigned, reminders, leave decisions, meetings…) is also sent as an event to n8n, and n8n can create tasks.
+1. Run n8n without Docker: `npx n8n` (Node.js 20+). It opens at http://localhost:5678. To check event signatures in a Code node, start it with `set NODE_FUNCTION_ALLOW_BUILTIN=crypto` first (PowerShell: `$env:NODE_FUNCTION_ALLOW_BUILTIN="crypto"`).
+2. In n8n: **Import from file** → `n8n/commitmentos-events.json`. It has two flows: *CommitmentOS event → Verify signature → your action*, and *Every Friday 10:00 → Create task in CommitmentOS* (a timesheet reminder).
+3. Activate it, copy the webhook's Production URL (`http://localhost:5678/webhook/commitmentos`) into `N8N_WEBHOOK_URL`. Paste `N8N_SECRET` from `backend\.env` into the Verify signature node. For task creation, add an n8n *Header Auth* credential: name `X-CommitmentOS-Key`, value = `N8N_INTAKE_KEY`.
+4. `setup.bat` creates `N8N_SECRET` and `N8N_INTAKE_KEY` for you. **Send test event** on the Integrations page checks the connection.
+
+Each event is a JSON body `{id, event, at, data}` with headers `X-CommitmentOS-Event` and `X-CommitmentOS-Signature: sha256=<HMAC of the body with N8N_SECRET>`. Tasks are created with `POST /api/integrations/tasks` (header `X-CommitmentOS-Key`), body `{employee, title, details, due_date, due_time, priority, source_label}`; `employee` is an employee ID or work email.
+
+**Jira demo labels.** Jira issues with no assignee but a label like `owner-meera-iyer` now go to the employee named "Meera Iyer" (`JIRA_OWNER_LABEL_PREFIX`).
+
 ## Security in Phase 1
 
 - Passwords are hashed with Argon2; nobody, including HR, can see a password.
@@ -197,7 +220,7 @@ cd backend
 .venv/bin/python -m pytest -q          (macOS/Linux)
 ```
 
-The 45 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2–8 tests replace Google, Gemini and Jira with fake replies. None of them test a real MongoDB, Google account, Gemini key or Jira site.
+The 51 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2–9 tests replace Google, Gemini, Ollama, n8n and Jira with fake replies. None of them test a real MongoDB, Google account, Gemini key, Ollama, n8n or Jira site.
 
 `backend/tests/mock_server.py` starts the API on that in-memory stand-in for checking the screens. It is **for testing only**: nothing is saved, and it must not be used for real work.
 
