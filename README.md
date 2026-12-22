@@ -9,9 +9,9 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 | 3 | One calendar with tasks, Google Calendar, leave and holidays; leave requests with approval; HR holiday list | Done |
 | 4 | Excel/CSV import of holidays and leave: the AI reads the sheet, every row is checked, HR adds it to everyone's calendar | Done |
 | 5 | Delegation and follow-ups: leads assign tasks, people post updates, automatic reminders, overload warnings, notification bell | Done |
-| 6 | Meeting scheduler: free slots from everyone's Google Calendar (free/busy only), organizer approves before invites | **Done** |
-| 7 | Jira sync: issues into My tasks and the calendar, sprint workload on dashboards | Next |
-| 8 | AI assistant chat over your own data; asks before changing anything | Planned |
+| 6 | Meeting scheduler: free slots from everyone's Google Calendar (free/busy only), organizer approves before invites | Done |
+| 7 | Jira sync: issues into My tasks and the calendar, sprint workload on dashboards | **Done** |
+| 8 | AI assistant chat over your own data; asks before changing anything | Next |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
@@ -156,6 +156,21 @@ Nothing is saved until HR presses **Add to calendar**. Every import can be undon
 5. Invitees get a notification, see it on their Calendar page and dashboard, and answer Yes / Maybe / No. The organizer is told. People without a connected calendar are treated as busy at meetings already booked here.
 6. The organizer can cancel; the Google event is removed with notices to the guests.
 
+## Jira (Phase 7)
+
+CommitmentOS reads Jira Cloud with one API token and never changes anything in Jira.
+
+1. Sign in to Jira with an account that can see the projects you want (a shared "bot" account is best).
+2. Create an API token at https://id.atlassian.com/manage-profile/security/api-tokens.
+3. In `backend\.env` set `JIRA_BASE_URL=https://yourcompany.atlassian.net`, `JIRA_EMAIL=` that account's email and `JIRA_API_TOKEN=` the token. Optionally change `JIRA_JQL` (default: open issues plus anything finished in the last 14 days). Restart.
+
+What happens:
+- Every 15 minutes (`JIRA_SYNC_MINUTES`) issues are read with Jira's search API (`/rest/api/3/search/jql`).
+- Each assignee is matched to an employee by email, or by exact name when Jira hides emails. HR fixes or sets matches on the **Jira** page; issues of people who aren't matched aren't shown to anyone.
+- Matched issues appear in that person's **My tasks** and calendar as read-only tasks ("NP-101: …", with status, sprint, priority and due date, and a link to Jira). To change one, change it in Jira.
+- Reassigning an issue in Jira moves the task to the new person on the next sync; issues that leave the search disappear.
+- **Sprint workload**: Team Leads and Managers see, for each active sprint, every person they lead with to do / in progress / done, story points and overdue issues. HR sees everyone. It's also on their dashboard.
+
 ## Security in Phase 1
 
 - Passwords are hashed with Argon2; nobody, including HR, can see a password.
@@ -172,7 +187,7 @@ cd backend
 .venv/bin/python -m pytest -q          (macOS/Linux)
 ```
 
-The 40 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2–6 tests replace Google and Gemini with fake replies. None of them test a real MongoDB, Google account or Gemini key.
+The 42 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2–7 tests replace Google, Gemini and Jira with fake replies. None of them test a real MongoDB, Google account, Gemini key or Jira site.
 
 `backend/tests/mock_server.py` starts the API on that in-memory stand-in for checking the screens. It is **for testing only**: nothing is saved, and it must not be used for real work.
 

@@ -32,6 +32,8 @@ LABELS = {
     "task_assigned": "Assigned a task",
     "meeting_scheduled": "Scheduled a meeting",
     "meeting_cancelled": "Cancelled a meeting",
+    "jira_synced": "Synced Jira",
+    "jira_match": "Matched a Jira person",
 }
 
 

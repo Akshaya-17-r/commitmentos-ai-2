@@ -20,6 +20,7 @@ import HolidaysPage from "@/pages/Holidays";
 import ImportPage from "@/pages/Import";
 import DelegatePage from "@/pages/Delegate";
 import MeetingsPage from "@/pages/Meetings";
+import JiraPage from "@/pages/Jira";
 
 if (localStorage.getItem("cos.theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -52,6 +53,7 @@ createRoot(document.getElementById("root")!).render(
               <Route index element={<DashboardPage />} />
               <Route path="team" element={<Protected roles={["employee", "team_lead", "manager"]}><TeamPage /></Protected>} />
               <Route path="employees" element={<Protected roles={["hr"]}><EmployeesPage /></Protected>} />
+              <Route path="jira" element={<Protected roles={["team_lead", "manager", "hr"]}><JiraPage /></Protected>} />
               <Route path="meetings" element={<MeetingsPage />} />
               <Route path="delegate" element={<Protected roles={["team_lead", "manager", "hr"]}><DelegatePage /></Protected>} />
               <Route path="import" element={<Protected roles={["hr"]}><ImportPage /></Protected>} />

@@ -71,6 +71,8 @@ def dashboard(user: dict = Depends(ready_user)) -> dict:
     if role != "employee":
         from .delegation import team_followup_stats
         out["delegation"] = team_followup_stats(user)
+        from .jira_routes import sprint_workload
+        out["sprints"] = sprint_workload(user)[:2]
     ids = list(managed_ids(user)) + ([me] if can_decide(user, me) else [])
     out["pending_approvals"] = db.leaves.count_documents({"user_id": {"$in": ids}, "status": "pending"}) if ids else 0
     out["my_tasks"] = {**mine, "next": [public_task(x) for x in upcoming], "today": ds,

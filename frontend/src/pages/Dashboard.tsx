@@ -6,8 +6,9 @@ import {
   UserCheck, UserMinus, UserPlus, Users, UsersRound, type LucideIcon,
 } from "lucide-react";
 import { get } from "@/lib/api";
-import type { AuditEntry, Contact, Role, Task, TaskCounts, User } from "@/lib/types";
+import type { AuditEntry, Contact, Role, Sprint, Task, TaskCounts, User } from "@/lib/types";
 import { TaskRow } from "@/components/tasks";
+import { SprintCard } from "./Jira";
 import { dayLabel, fmtDate, fmtDateTime, timeLabel } from "@/lib/utils";
 import { Avatar, Badge, Button, Card, CardBody, CardHeader, Empty, RoleBadge, Spinner, Stat } from "@/components/ui";
 
@@ -20,6 +21,7 @@ interface Base {
   my_leave: { id: string; type_label: string; start_date: string; end_date: string; days: number; status: string }[];
   away: Away[]; pending_approvals: number;
   assigned_to_me: { open: number; overdue: number };
+  sprints?: Sprint[];
   meetings_next: { id: string; title: string; date: string; start: string; end: string; meet: string | null }[];
   delegation?: { open: number; overdue: number; blocked: number; quiet: number; overloaded: { name: string; open: number; overdue: number }[] };
 }
@@ -47,6 +49,7 @@ export default function DashboardPage() {
         </Card>
       )}
       {d.delegation && <DelegationPanel x={d.delegation} />}
+      {d.sprints?.[0] && <SprintCard sp={d.sprints[0]} compact />}
       <MyTasksPanel t={d.my_tasks} assigned={d.assigned_to_me} />
       {d.meetings_next.length > 0 && (
         <Card>

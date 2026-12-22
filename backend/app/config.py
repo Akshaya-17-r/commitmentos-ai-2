@@ -38,6 +38,18 @@ class Settings(BaseSettings):
     # Working hours used when suggesting meeting times (24-hour HH:MM, local time).
     work_start: str = "09:30"
     work_end: str = "18:30"
+    # Phase 7: Jira Cloud. One account's API token that can see the projects to sync.
+    jira_base_url: str = ""  # e.g. https://yourcompany.atlassian.net
+    jira_email: str = ""
+    jira_api_token: str = ""
+    # Which issues to bring in (JQL). Default: open issues, plus anything finished in the last 14 days.
+    jira_jql: str = "statusCategory != Done OR resolved >= -14d"
+    jira_sync_minutes: int = 15
+
+    @property
+    def jira_configured(self) -> bool:
+        return bool(self.jira_base_url and self.jira_email and self.jira_api_token)
+
     # Time zone used to read "tomorrow", "Friday" and so on in emails.
     timezone: str = "Asia/Kolkata"
 

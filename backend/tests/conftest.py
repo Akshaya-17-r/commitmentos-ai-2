@@ -10,6 +10,10 @@ os.environ.setdefault("GEMINI_API_KEY", "test-gemini-key")
 os.environ.setdefault("TOKEN_ENCRYPTION_KEY", "q2JZ5V7bWm2rX3s9Yt0uPa1kLdEfGhIjKlMnOpQrStU=")
 os.environ.setdefault("GMAIL_SYNC_MINUTES", "0")
 os.environ.setdefault("FOLLOWUP_MINUTES", "0")
+os.environ.setdefault("JIRA_BASE_URL", "https://acme-test.atlassian.net")
+os.environ.setdefault("JIRA_EMAIL", "bot@example.com")
+os.environ.setdefault("JIRA_API_TOKEN", "test-jira-token")
+os.environ.setdefault("JIRA_SYNC_MINUTES", "0")
 
 import mongomock  # noqa: E402
 import pytest  # noqa: E402
