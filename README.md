@@ -12,9 +12,9 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 | 6 | Meeting scheduler: free slots from everyone's Google Calendar (free/busy only), organizer approves before invites | Done |
 | 7 | Jira sync: issues into My tasks and the calendar, sprint workload on dashboards | Done |
 | 8 | AI assistant chat over your own data; asks before changing anything | Done |
-| 9 | AI engine: Gemini or local Ollama, LangGraph pipeline, n8n events and task intake | **Done** |
-| 10 | Projects: members, Kanban, milestones and timeline, Jira link, health and AI report | Next |
-| 11 | Slack and Microsoft Teams: notifications, digests, messages into tasks, assistant in Slack | Planned |
+| 9 | AI engine: Gemini or local Ollama, LangGraph pipeline, n8n events and task intake | Done |
+| 10 | Projects: members, Kanban, milestones and timeline, Jira link, health and AI report | **Done** |
+| 11 | Slack and Microsoft Teams: notifications, digests, messages into tasks, assistant in Slack | Next |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
@@ -203,6 +203,17 @@ HR's **Integrations** page shows which AI is used, whether Ollama is running and
 Each event is a JSON body `{id, event, at, data}` with headers `X-CommitmentOS-Event` and `X-CommitmentOS-Signature: sha256=<HMAC of the body with N8N_SECRET>`. Tasks are created with `POST /api/integrations/tasks` (header `X-CommitmentOS-Key`), body `{employee, title, details, due_date, due_time, priority, source_label}`; `employee` is an employee ID or work email.
 
 **Jira demo labels.** Jira issues with no assignee but a label like `owner-meera-iyer` now go to the employee named "Meera Iyer" (`JIRA_OWNER_LABEL_PREFIX`).
+
+## Projects (Phase 10)
+
+Team leads, managers and HR create projects from **Projects → New project**: name, dates, members and, if you like, a Jira project key. Members are told by a notification.
+
+- **Board.** Four columns: To do, In progress, Review, Done. Drag a card or use its column menu (works with a keyboard). Members can add tasks and move cards; they can delete tasks they added, and the owner and HR can delete any. A project task with a person shows in that person's **My tasks** and calendar; marking it done there moves the card to Done.
+- **Jira link.** With a Jira key (e.g. `COM`), that project's synced Jira issues appear on the board as read-only cards in the matching column, and count towards progress and health. Change them in Jira.
+- **Milestones and timeline.** Add milestones with dates and tie tasks to them. The timeline shows the project span, milestones, today, and every task with a due date by person. The owner is reminded the day before a milestone and when one is missed.
+- **Health.** Green, amber or red from: late milestones, end date passed, overdue tasks (Jira too), blocked tasks, tasks with no one, members with too much open work, milestones due this week.
+- **AI report.** **Write report** on *Health & report* writes this week's status (headline, done, next, risks, decisions needed) from the board, milestones and Jira, with Gemini or Ollama. The last 10 are kept.
+- Team leads and managers see projects owned by them or by people they manage; members see projects they're in; HR sees all. A **My projects** card is on the dashboard.
 
 ## Security in Phase 1
 

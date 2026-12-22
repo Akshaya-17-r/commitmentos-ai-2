@@ -61,6 +61,11 @@ def ensure_indexes(db: Database) -> None:
     db.jira_people.create_index([("account_id", ASCENDING)], unique=True)
     db.tasks.create_index([("source", ASCENDING), ("jira_key", ASCENDING)])
     db.webhook_log.create_index([("at", DESCENDING)])
+    # Phase 10
+    db.projects.create_index([("owner_id", ASCENDING)])
+    db.projects.create_index([("member_ids", ASCENDING)])
+    db.milestones.create_index([("project_id", ASCENDING), ("due_date", ASCENDING)])
+    db.tasks.create_index([("project_id", ASCENDING)])
     # Phase 8
     db.assistant_actions.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
 

@@ -1,5 +1,5 @@
 """CommitmentOS AI API — Phase 1: sign-in and role dashboards. Phase 2: Gmail + AI tasks. Phase 3: calendar, leave, holidays.
-Phase 4: Excel/CSV import of holidays and leave. Phase 5: delegation and follow-ups. Phase 6: meeting scheduler. Phase 7: Jira sync. Phase 8: AI assistant. Phase 9: Ollama, LangGraph, n8n."""
+Phase 4: Excel/CSV import of holidays and leave. Phase 5: delegation and follow-ups. Phase 6: meeting scheduler. Phase 7: Jira sync. Phase 8: AI assistant. Phase 9: Ollama, LangGraph, n8n. Phase 10: projects."""
 from __future__ import annotations
 
 import logging
@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import db, followups, jira, mailsync
 from .config import get_settings
-from .routers import assistant, auth, calendar, dashboard, delegation, gmail, imports, integrations, jira_routes, leave, meetings, tasks, users
+from .routers import assistant, auth, calendar, dashboard, delegation, gmail, imports, integrations, jira_routes, leave, meetings, projects, tasks, users
 
 log = logging.getLogger("commitmentos")
 
@@ -34,7 +34,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     s = get_settings()
-    app = FastAPI(title=f"{s.app_name} API", version="3.9.0", lifespan=lifespan)
+    app = FastAPI(title=f"{s.app_name} API", version="3.10.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=[s.frontend_origin], allow_credentials=True,
                        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Requested-With", "X-CommitmentOS-Key"])
     app.include_router(auth.router)
@@ -50,6 +50,7 @@ def create_app() -> FastAPI:
     app.include_router(jira_routes.router)
     app.include_router(assistant.router)
     app.include_router(integrations.router)
+    app.include_router(projects.router)
 
     @app.get("/api/health")
     def health() -> dict:

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarPlus, CalendarX, Check, Circle, ExternalLink, Mail, MessageSquarePlus, Pencil, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
@@ -69,6 +70,7 @@ export function TaskRow({ t, today, onEdit, compact, googleOn }: { t: Task; toda
           {t.kind !== "task" && <Badge>{KIND_LABEL[t.kind]}</Badge>}
           {!done && t.priority !== "medium" && <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority === "high" ? "High priority" : "Low priority"}</Badge>}
           {assigned && <span className="inline-flex items-center gap-1"><UserRound className="size-3" />From {t.assigned_by_name}</span>}
+          {t.source === "project" && (t as Task & { project_name?: string }).project_name && <Link to={`/projects/${(t as Task & { project_id?: string }).project_id}`} className="inline-flex items-center gap-1 text-primary hover:underline">Project · {(t as Task & { project_name?: string }).project_name}</Link>}
           {t.source === "automation" && <span>From {(t as Task & { automation?: string }).automation || "an automation"}</span>}
           {fromJira && t.jira_url && <a href={t.jira_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded bg-info-soft px-1.5 py-0.5 font-medium text-info hover:underline">Jira · {t.jira_status}<ExternalLink className="size-3" /></a>}
           {t.status === "in_progress" && !fromJira && <Badge tone="info">In progress</Badge>}
@@ -87,7 +89,7 @@ export function TaskRow({ t, today, onEdit, compact, googleOn }: { t: Task; toda
           {googleOn && t.due_date && !done && (t.in_google_calendar
             ? <Button variant="ghost" size="icon" onClick={() => fromGoogle.mutate(t)} loading={fromGoogle.isPending} aria-label={`Remove "${t.title}" from Google Calendar`} title="Remove from Google Calendar"><CalendarX /></Button>
             : <Button variant="ghost" size="icon" onClick={() => toGoogle.mutate(t)} loading={toGoogle.isPending} aria-label={`Add "${t.title}" to Google Calendar`} title="Add to Google Calendar"><CalendarPlus /></Button>)}
-          {fromJira ? null : assigned ? (
+          {fromJira || t.source === "project" ? null : assigned ? (
             <Button variant="ghost" size="icon" onClick={() => setUpdating(true)} aria-label={`Add an update on "${t.title}"`} title="Add an update"><MessageSquarePlus /></Button>
           ) : (<>
             <Button variant="ghost" size="icon" onClick={() => onEdit(t)} aria-label={`Edit "${t.title}"`}><Pencil /></Button>

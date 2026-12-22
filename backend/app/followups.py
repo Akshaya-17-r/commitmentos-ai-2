@@ -48,6 +48,16 @@ def run_once() -> dict:
             sent["quiet"] += notify.send(who, "quiet", f"No update on \u201c{title}\u201d for {QUIET_DAYS}+ days",
                                          "A one-line update helps whoever assigned it.", "/tasks", key=f"quiet:{t['_id']}:{stamp}")
 
+    sent["milestones"] = 0
+    for m in db.milestones.find({"done": {"$ne": True}, "due_date": {"$lte": tomorrow}}):
+        p = db.projects.find_one({"_id": m["project_id"], "status": {"$nin": ["archived", "done"]}}, {"owner_id": 1, "name": 1})
+        if not p:
+            continue
+        if m["due_date"] == tomorrow:
+            sent["milestones"] += notify.send(p["owner_id"], "milestone", f"Milestone due tomorrow: {m['name']} ({p['name']})", None, f"/projects/{m['project_id']}", key=f"ms-soon:{m['_id']}:{m['due_date']}")
+        elif m["due_date"] < d:
+            sent["milestones"] += notify.send(p["owner_id"], "milestone", f"Milestone missed: {m['name']} ({p['name']})", "Mark it done, or move its date.", f"/projects/{m['project_id']}", key=f"ms-late:{m['_id']}:{m['due_date']}")
+
     for lv in db.leaves.find({"status": "pending", "created_at": {"$lt": now - timedelta(days=2)}}):
         owner = db.users.find_one({"_id": lv["user_id"]}, {"name": 1})
         if owner:
