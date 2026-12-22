@@ -36,6 +36,12 @@ def ensure_indexes(db: Database) -> None:
     users.create_index([("team_lead_id", ASCENDING)])
     users.create_index([("manager_id", ASCENDING)])
     db.audit_log.create_index([("at", DESCENDING)])
+    # Phase 2
+    db.gmail_accounts.create_index([("user_id", ASCENDING)], unique=True)
+    db.oauth_states.create_index([("state", ASCENDING)], unique=True)
+    db.emails.create_index([("user_id", ASCENDING), ("gmail_id", ASCENDING)], unique=True)
+    db.emails.create_index([("user_id", ASCENDING), ("received_at", DESCENDING)])
+    db.tasks.create_index([("user_id", ASCENDING), ("status", ASCENDING), ("due_date", ASCENDING)])
 
 
 def ping() -> bool:

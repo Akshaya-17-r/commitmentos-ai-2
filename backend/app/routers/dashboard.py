@@ -10,17 +10,18 @@ from .. import audit
 from ..db import get_db
 from ..deps import ready_user
 from ..models import ROLE_LABELS, public_user
+from .tasks import public_task, task_counts, today
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
 
 CAPABILITIES = {
-    "employee": ["See your profile and who you report to", "See your teammates and how to reach them",
+    "employee": ["See tasks the AI found in your work email, on a calendar", "See your profile and who you report to", "See your teammates and how to reach them",
                  "Change your password and see your last sign-in"],
-    "team_lead": ["See everyone in your team and their contact details", "Spot new joiners and team members who haven't signed in yet",
+    "team_lead": ["See your own tasks from email, and how busy each team member is (counts only)", "See everyone in your team and their contact details", "Spot new joiners and team members who haven't signed in yet",
                   "See who you report to"],
-    "manager": ["See every team and Team Lead that reports to you", "See headcount by team and department",
+    "manager": ["See your own tasks from email, and open and overdue work per team (counts only)", "See every team and Team Lead that reports to you", "See headcount by team and department",
                 "Find people in your teams who have no Team Lead yet"],
-    "hr": ["Add employees and give them a role, team and manager", "Reset passwords and unlock accounts",
+    "hr": ["See your own tasks from email, and how many people have connected Gmail", "Add employees and give them a role, team and manager", "Reset passwords and unlock accounts",
            "Deactivate leavers and reactivate returners", "See headcount by role and department, and the sign-in audit log"],
 }
 
@@ -50,6 +51,14 @@ def dashboard(user: dict = Depends(ready_user)) -> dict:
     since = datetime.now(timezone.utc) - timedelta(days=30)
     out: dict = {"role": role, "role_label": ROLE_LABELS[role], "me": public_user(user, names, full=True),
                  "capabilities": CAPABILITIES[role]}
+    mine = task_counts(db, [me])[me]
+    ds = today().isoformat()
+    upcoming = list(db.tasks.find({"user_id": me, "status": "open", "due_date": {"$ne": None}}).sort([("due_date", 1), ("due_time", 1)]).limit(5))
+    acct = db.gmail_accounts.find_one({"user_id": me}, {"email": 1, "last_sync_at": 1, "last_error": 1})
+    out["my_tasks"] = {**mine, "next": [public_task(x) for x in upcoming], "today": ds,
+                       "gmail": {"connected": bool(acct), "email": acct["email"] if acct else None,
+                                 "last_sync_at": acct["last_sync_at"].isoformat() if acct and acct.get("last_sync_at") else None,
+                                 "last_error": acct.get("last_error") if acct else None}}
 
     if role == "employee":
         tl = db.users.find_one({"_id": user.get("team_lead_id")}) if user.get("team_lead_id") else None
@@ -69,6 +78,9 @@ def dashboard(user: dict = Depends(ready_user)) -> dict:
             team=[public_user(u, names, full=True) for u in team],
             by_designation=[{"name": k, "count": v} for k, v in Counter(u.get("designation") or "—" for u in active).most_common()],
         )
+        load = task_counts(db, [u["_id"] for u in active])
+        connected = {a["user_id"] for a in db.gmail_accounts.find({"user_id": {"$in": [u["_id"] for u in active]}}, {"user_id": 1})}
+        out["workload"] = [{"id": u["_id"], "name": u["name"], "gmail_connected": u["_id"] in connected, **load[u["_id"]]} for u in active]
 
     elif role == "manager":
         tls = list(db.users.find({"manager_id": me, "role": "team_lead", "active": True}).sort("name", 1))
@@ -83,6 +95,13 @@ def dashboard(user: dict = Depends(ready_user)) -> dict:
             teams=teams, unassigned=unassigned,
             by_department=[{"name": k, "count": v} for k, v in Counter(u.get("department") or "—" for u in people).most_common()],
         )
+        load = task_counts(db, [u["_id"] for u in people])
+        def team_load(members):
+            return {k: sum(load[m][k] for m in members) for k in ("open", "overdue", "due_week", "done_7d")}
+        out["team_workload"] = [{"team_lead": t["name"], **team_load([t["_id"]] + [u["_id"] for u in employees if u.get("team_lead_id") == t["_id"]])} for t in tls]
+        direct = [u["_id"] for u in employees if not u.get("team_lead_id")]
+        if direct:
+            out["team_workload"].append({"team_lead": "No Team Lead", **team_load(direct)})
 
     else:  # hr
         users = list(db.users.find({}))
@@ -98,4 +117,5 @@ def dashboard(user: dict = Depends(ready_user)) -> dict:
             by_department=[{"name": k, "count": v} for k, v in Counter(u.get("department") or "—" for u in active).most_common()],
             recent_activity=audit.recent(12),
         )
+        out["stats"]["gmail_connected"] = db.gmail_accounts.count_documents({"user_id": {"$in": [u["_id"] for u in active]}})
     return out

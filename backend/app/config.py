@@ -21,6 +21,29 @@ class Settings(BaseSettings):
     max_failed_logins: int = 5
     lockout_minutes: int = 15
 
+    # Phase 2: Gmail and AI. Leave empty to run without them; the app shows how to set them up.
+    # Google Cloud OAuth client (type "Web application"); its redirect URI must be google_redirect_uri.
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:5173/api/gmail/callback"
+    # Gemini API key from https://aistudio.google.com/apikey and the model to use.
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-flash-latest"
+    # Key that encrypts Gmail refresh tokens in the database (setup creates it).
+    token_encryption_key: str = ""
+    # How often to check connected mailboxes for new mail, in minutes (0 turns it off).
+    gmail_sync_minutes: int = 10
+    # Time zone used to read "tomorrow", "Friday" and so on in emails.
+    timezone: str = "Asia/Kolkata"
+
+    @property
+    def gmail_configured(self) -> bool:
+        return bool(self.google_client_id and self.google_client_secret and self.token_encryption_key)
+
+    @property
+    def ai_configured(self) -> bool:
+        return bool(self.gemini_api_key)
+
 
 @lru_cache
 def get_settings() -> Settings:

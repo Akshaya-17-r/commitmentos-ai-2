@@ -2,19 +2,23 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  AlertTriangle, CalendarClock, CheckCircle2, Clock, History, Lock, Mail, Phone, ShieldCheck, Sparkles,
+  AlertTriangle, CalendarCheck, CalendarClock, ListTodo, MailCheck, MailWarning, CheckCircle2, Clock, History, Lock, Mail, Phone, ShieldCheck, Sparkles,
   UserCheck, UserMinus, UserPlus, Users, UsersRound, type LucideIcon,
 } from "lucide-react";
 import { get } from "@/lib/api";
-import type { AuditEntry, Contact, Role, User } from "@/lib/types";
+import type { AuditEntry, Contact, Role, Task, TaskCounts, User } from "@/lib/types";
+import { TaskRow } from "@/components/tasks";
 import { fmtDate, fmtDateTime } from "@/lib/utils";
 import { Avatar, Badge, Button, Card, CardBody, CardHeader, Empty, RoleBadge, Spinner, Stat } from "@/components/ui";
 
 type Count = { name: string; count: number };
-interface Base { role: Role; role_label: string; me: User; capabilities: string[] }
+interface MyTasks extends TaskCounts { next: Task[]; today: string; gmail: { connected: boolean; email: string | null; last_sync_at: string | null; last_error: string | null } }
+interface Base { role: Role; role_label: string; me: User; capabilities: string[]; my_tasks: MyTasks }
+type Load = TaskCounts & { id: string; name: string; gmail_connected: boolean };
+type TeamLoad = { team_lead: string; open: number; overdue: number; due_week: number; done_7d: number };
 interface EmpDash extends Base { team_lead: Contact | null; manager: Contact | null; teammates: User[] }
-interface TlDash extends Base { manager: Contact | null; stats: Record<string, number>; team: User[]; by_designation: Count[] }
-interface MgrDash extends Base { stats: Record<string, number>; teams: { team_lead: Contact; members: number }[]; unassigned: User[]; by_department: Count[] }
+interface TlDash extends Base { manager: Contact | null; stats: Record<string, number>; team: User[]; by_designation: Count[]; workload: Load[] }
+interface MgrDash extends Base { stats: Record<string, number>; teams: { team_lead: Contact; members: number }[]; unassigned: User[]; by_department: Count[]; team_workload: TeamLoad[] }
 interface HrDash extends Base { stats: Record<string, number>; by_role: (Count & { role: Role })[]; by_department: Count[]; recent_activity: AuditEntry[] }
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
@@ -27,6 +31,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <Hero d={d} />
+      <MyTasksPanel t={d.my_tasks} />
       {d.role === "employee" && <EmployeeView d={d as EmpDash} />}
       {d.role === "team_lead" && <TeamLeadView d={d as TlDash} />}
       {d.role === "manager" && <ManagerView d={d as MgrDash} />}
@@ -162,6 +167,7 @@ function TeamLeadView({ d }: { d: TlDash }) {
           <Card><CardHeader title="Roles in your team" /><CardBody><CountChart data={d.by_designation} color="oklch(0.56 0.14 155)" /></CardBody></Card>
         </div>
       </div>
+      <WorkloadTable rows={d.workload} />
     </>
   );
 }
@@ -207,6 +213,17 @@ function ManagerView({ d }: { d: MgrDash }) {
           <PeopleList people={d.unassigned} empty="Everyone is in a team" icon={CheckCircle2} />
         </Card>
       </div>
+      <Card>
+        <CardHeader title="Work per team" description="Open tasks across each team, from email and added by hand. Counts only; task details stay private." icon={ListTodo} />
+        {d.team_workload.length ? (
+          <div className="overflow-x-auto"><table className="w-full text-sm">
+            <thead className="bg-surface-2 text-left text-xs text-muted"><tr><th className="px-5 py-2 font-medium">Team</th><th className="px-3 py-2 text-right font-medium">Open</th><th className="px-3 py-2 text-right font-medium">Overdue</th><th className="px-3 py-2 text-right font-medium">Due in 7 days</th><th className="px-5 py-2 text-right font-medium">Done last 7 days</th></tr></thead>
+            <tbody className="divide-y">{d.team_workload.map((w) => (
+              <tr key={w.team_lead}><td className="px-5 py-2.5">{w.team_lead}</td><td className="px-3 text-right tabular-nums">{w.open}</td>
+                <td className={`px-3 text-right tabular-nums ${w.overdue ? "font-medium text-danger" : ""}`}>{w.overdue}</td><td className="px-3 text-right tabular-nums">{w.due_week}</td><td className="px-5 text-right tabular-nums text-success">{w.done_7d}</td></tr>))}</tbody>
+          </table></div>
+        ) : <Empty icon={ListTodo} title="No teams yet" />}
+      </Card>
     </>
   );
 }
@@ -222,7 +239,7 @@ function HrView({ d }: { d: HrDash }) {
         <Stat label="Active employees" value={s.active} icon={Users} hint={`${s.total} accounts in all`} />
         <Stat label="New in last 30 days" value={s.new_joiners} icon={UserPlus} tone="success" />
         <Stat label="Haven't signed in yet" value={s.pending_first_login} icon={CalendarClock} tone={s.pending_first_login ? "warning" : "neutral"} hint="Still on a temporary password" />
-        <Stat label="Locked accounts" value={s.locked} icon={Lock} tone={s.locked ? "danger" : "neutral"} />
+        <Stat label="Locked accounts" value={s.locked} icon={Lock} tone={s.locked ? "danger" : "neutral"} hint={`${s.gmail_connected} of ${s.active} have connected Gmail`} />
       </div>
       {s.employees_without_team_lead > 0 && (
         <Card className="flex flex-wrap items-center justify-between gap-3 border-warning/40 bg-warning-soft/50 px-5 py-3">
@@ -283,8 +300,57 @@ function ComingNext() {
   return (
     <Card className="flex flex-wrap items-center gap-3 border-dashed px-5 py-4 text-sm text-muted">
       <Sparkles className="size-4 text-primary" />
-      <span>Coming in the next phases: tasks found in your work email by AI, your calendar, and leave and holiday imports.</span>
+      <span>Coming next: Google Calendar sync, and importing leave and holidays from Excel onto the calendar.</span>
       <ShieldCheck className="ml-auto hidden size-4 sm:block" />
+    </Card>
+  );
+}
+
+function MyTasksPanel({ t }: { t: MyTasks }) {
+  return (
+    <div className="grid gap-6 lg:grid-cols-3">
+      <Card className="lg:col-span-2">
+        <CardHeader title="Your next tasks" description="From your work email and the ones you added" icon={CalendarCheck}
+          action={<Link to="/tasks"><Button variant="outline" size="sm">Open calendar</Button></Link>} />
+        <div className="grid grid-cols-4 divide-x border-b text-center">
+          {([["Overdue", t.overdue, "text-danger"], ["Today", t.due_today, ""], ["Next 7 days", t.due_week, ""], ["Open", t.open, ""]] as const).map(([l, v, c]) => (
+            <div key={l} className="py-3"><div className={`text-xl font-semibold tabular-nums ${v ? c : ""}`}>{v}</div><div className="text-xs text-muted">{l}</div></div>))}
+        </div>
+        {t.next.length ? <ul className="divide-y">{t.next.map((x) => <TaskRow key={x.id} t={x} today={t.today} compact />)}</ul>
+          : <Empty icon={CalendarCheck} title="Nothing with a due date" text={t.gmail.connected ? "New tasks from your email will appear here." : undefined} />}
+      </Card>
+      <Card>
+        <CardHeader title="Work email" icon={t.gmail.connected ? MailCheck : MailWarning} />
+        <CardBody className="space-y-3 text-sm">
+          {t.gmail.connected ? (<>
+            <div><div className="font-medium">{t.gmail.email}</div><div className="text-muted">Last checked {fmtDateTime(t.gmail.last_sync_at)}</div></div>
+            {t.gmail.last_error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-danger">{t.gmail.last_error}</p>}
+            <Link to="/email"><Button variant="outline" size="sm">See analysed email</Button></Link>
+          </>) : (<>
+            <p className="text-muted">Connect Gmail and the AI turns requests, meetings and deadlines in your work email into tasks on your calendar.</p>
+            <Link to="/email"><Button size="sm">Connect Gmail</Button></Link>
+          </>)}
+          <p className="text-xs text-muted">Done in the last 7 days: <b className="text-fg">{t.done_7d}</b></p>
+        </CardBody>
+      </Card>
+    </div>
+  );
+}
+
+function WorkloadTable({ rows }: { rows: Load[] }) {
+  return (
+    <Card>
+      <CardHeader title="Team workload" description="How many tasks each person has. Task details stay private to them." icon={ListTodo} />
+      {rows.length ? (
+        <div className="overflow-x-auto"><table className="w-full text-sm">
+          <thead className="bg-surface-2 text-left text-xs text-muted"><tr><th className="px-5 py-2 font-medium">Person</th><th className="px-3 py-2 text-right font-medium">Open</th><th className="px-3 py-2 text-right font-medium">Overdue</th><th className="px-3 py-2 text-right font-medium">Due today</th><th className="px-3 py-2 text-right font-medium">Due in 7 days</th><th className="px-3 py-2 text-right font-medium">Done last 7 days</th><th className="px-5 py-2 font-medium">Gmail</th></tr></thead>
+          <tbody className="divide-y">{rows.map((w) => (
+            <tr key={w.id}><td className="px-5 py-2.5"><div className="flex items-center gap-2"><Avatar name={w.name} className="size-7" />{w.name}</div></td>
+              <td className="px-3 text-right tabular-nums">{w.open}</td><td className={`px-3 text-right tabular-nums ${w.overdue ? "font-medium text-danger" : ""}`}>{w.overdue}</td>
+              <td className="px-3 text-right tabular-nums">{w.due_today}</td><td className="px-3 text-right tabular-nums">{w.due_week}</td><td className="px-3 text-right tabular-nums text-success">{w.done_7d}</td>
+              <td className="px-5">{w.gmail_connected ? <Badge tone="success">Connected</Badge> : <Badge>Not connected</Badge>}</td></tr>))}</tbody>
+        </table></div>
+      ) : <Empty icon={ListTodo} title="No one in your team yet" />}
     </Card>
   );
 }

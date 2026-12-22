@@ -12,6 +12,8 @@ import { ForcedChangePage, LoginPage, SetupPage } from "@/pages/Auth";
 import DashboardPage from "@/pages/Dashboard";
 import EmployeesPage from "@/pages/Employees";
 import { ActivityPage, ProfilePage, TeamPage } from "@/pages/Other";
+import TasksPage from "@/pages/Tasks";
+import EmailPage from "@/pages/Email";
 
 if (localStorage.getItem("cos.theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -45,6 +47,8 @@ createRoot(document.getElementById("root")!).render(
               <Route path="team" element={<Protected roles={["employee", "team_lead", "manager"]}><TeamPage /></Protected>} />
               <Route path="employees" element={<Protected roles={["hr"]}><EmployeesPage /></Protected>} />
               <Route path="activity" element={<Protected roles={["hr"]}><ActivityPage /></Protected>} />
+              <Route path="tasks" element={<TasksPage />} />
+              <Route path="email" element={<EmailPage />} />
               <Route path="profile" element={<ProfilePage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

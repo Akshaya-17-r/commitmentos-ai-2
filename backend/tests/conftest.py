@@ -3,6 +3,12 @@ import os
 
 os.environ.setdefault("JWT_SECRET", "test-secret-" + "x" * 40)
 os.environ.setdefault("MONGODB_DB", "commitmentos_test")
+# Phase 2 settings with fake values. Google and Gemini are never called: tests swap in fake HTTP replies.
+os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com")
+os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-client-secret")
+os.environ.setdefault("GEMINI_API_KEY", "test-gemini-key")
+os.environ.setdefault("TOKEN_ENCRYPTION_KEY", "q2JZ5V7bWm2rX3s9Yt0uPa1kLdEfGhIjKlMnOpQrStU=")
+os.environ.setdefault("GMAIL_SYNC_MINUTES", "0")
 
 import mongomock  # noqa: E402
 import pytest  # noqa: E402

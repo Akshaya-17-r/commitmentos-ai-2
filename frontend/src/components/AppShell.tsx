@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { History, LayoutDashboard, LogOut, Menu, Moon, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
+import { CalendarCheck, History, LayoutDashboard, Mail, LogOut, Menu, Moon, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -13,21 +13,29 @@ type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
 const NAV: Record<Role, NavItem[]> = {
   employee: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+    { to: "/tasks", label: "My tasks", icon: CalendarCheck },
+    { to: "/email", label: "Email", icon: Mail },
     { to: "/team", label: "My team", icon: Users },
     { to: "/profile", label: "My profile", icon: UserRound },
   ],
   team_lead: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+    { to: "/tasks", label: "My tasks", icon: CalendarCheck },
+    { to: "/email", label: "Email", icon: Mail },
     { to: "/team", label: "My team", icon: Users },
     { to: "/profile", label: "My profile", icon: UserRound },
   ],
   manager: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+    { to: "/tasks", label: "My tasks", icon: CalendarCheck },
+    { to: "/email", label: "Email", icon: Mail },
     { to: "/team", label: "My teams", icon: Users },
     { to: "/profile", label: "My profile", icon: UserRound },
   ],
   hr: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+    { to: "/tasks", label: "My tasks", icon: CalendarCheck },
+    { to: "/email", label: "Email", icon: Mail },
     { to: "/employees", label: "Employees", icon: UserCog },
     { to: "/activity", label: "Sign-in activity", icon: History },
     { to: "/profile", label: "My profile", icon: UserRound },
@@ -67,7 +75,7 @@ export default function AppShell() {
           </NavLink>
         ))}
       </nav>
-      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 1 · Sign-in and dashboards</div>
+      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 2 · Email to tasks</div>
     </aside>
   );
 

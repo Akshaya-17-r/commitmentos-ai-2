@@ -4,9 +4,9 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 
 | Phase | What it adds | Status |
 |---|---|---|
-| 1 | Sign-in with employee ID, email or phone; four roles (Employee, Team Lead, Manager, HR), each with its own dashboard and pages | **This branch** |
-| 2 | Gmail: AI reads work email and turns requests into simple tasks | Next |
-| 3 | Calendar: tasks, leave and holidays on one calendar (Google Calendar sync) | Planned |
+| 1 | Sign-in with employee ID, email or phone; four roles (Employee, Team Lead, Manager, HR), each with its own dashboard and pages | Done |
+| 2 | Gmail: AI reads new work email and turns requests, meetings and deadlines into simple tasks on a calendar | **Done** |
+| 3 | Google Calendar sync, and leave and holidays on the same calendar | Next |
 | 4 | Excel import of leaves and holidays (dates + reason), checked by AI and placed on the calendar | Planned |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
@@ -49,6 +49,41 @@ There is no sample data: everything you see comes from the people HR adds.
 
 Each person only receives the data their role allows; the server checks this on every request, not just the menu.
 
+## Connect Gmail and AI (Phase 2)
+
+Phase 1 works without this. To turn on email-to-tasks, the person who runs CommitmentOS does these steps once. Put every value into `backend\.env` yourself with Notepad. Don't paste keys into chat, GitHub or screenshots.
+
+**1. Google Cloud (for Gmail)** — https://console.cloud.google.com
+1. Create a project (for example "CommitmentOS").
+2. **APIs & Services → Library**: search for **Gmail API** and press **Enable**.
+3. **Google Auth Platform → Branding / Audience** (called "OAuth consent screen" in older menus): app name "CommitmentOS", your email as support and developer contact, user type **External**. Leave it in **Testing**.
+4. **Audience → Test users**: add the Gmail address of every person who will connect (up to 100).
+5. **Data access**: add the scope `https://www.googleapis.com/auth/gmail.readonly`.
+6. **Clients → Create client**: type **Web application**. Under **Authorised redirect URIs** add exactly:
+   `http://localhost:5173/api/gmail/callback`
+7. Copy the **Client ID** and **Client secret** into `GOOGLE_CLIENT_ID=` and `GOOGLE_CLIENT_SECRET=` in `backend\.env`.
+
+**2. Gemini (for the AI)** — https://aistudio.google.com/apikey
+1. Press **Create API key** and copy it into `GEMINI_API_KEY=` in `backend\.env`.
+2. `GEMINI_MODEL=gemini-flash-latest` uses Google's current Flash model. If Google renames it and the Email page says the model wasn't found, set it to the Flash model listed in AI Studio.
+
+**3.** Run `setup.bat` again (it adds the new settings and an encryption key to `.env` without touching your values), then `start.bat`.
+
+Then each person opens **Email → Connect Gmail**, picks their Google account and allows read access. Always open the app at **http://localhost:5173** (not 127.0.0.1), or Google sends you back to an address where you're not signed in.
+
+What happens next:
+- The first check reads the last 3 days of the inbox; after that, new mail every 10 minutes (`GMAIL_SYNC_MINUTES`), or when you press **Check now**. Promotions, social and forum mail are skipped.
+- Gemini reads each email and writes simple tasks with a due date and time when the email gives one. Newsletters and personal mail get no tasks.
+- Tasks appear in **My tasks** (calendar and list). You can tick them off, edit them, or add your own.
+- Team Leads and Managers see only how many tasks each person has, never the titles or emails. HR sees how many people have connected Gmail.
+
+Good to know:
+- Access is read-only. CommitmentOS can't send, delete or change mail.
+- The full email text is kept only until the AI has read it, then deleted. The subject, sender and a one-line summary stay.
+- While the Google app is in **Testing**, Google ends the access after 7 days and people need to press Connect Gmail again. Keeping it longer means publishing the app and going through Google's review for Gmail access.
+- **Disconnect** removes Google access and the stored emails. Tasks stay.
+- On Gemini's free tier, Google may use what you send it to improve its products. Use a paid key for company mail.
+
 ## Security in Phase 1
 
 - Passwords are hashed with Argon2; nobody, including HR, can see a password.
@@ -65,7 +100,7 @@ cd backend
 .venv/bin/python -m pytest -q          (macOS/Linux)
 ```
 
-The 14 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. They are not a test of a real MongoDB server.
+The 23 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2 tests replace Google and Gemini with fake replies. None of them test a real MongoDB, Gmail account or Gemini key.
 
 `backend/tests/mock_server.py` starts the API on that in-memory stand-in for checking the screens. It is **for testing only**: nothing is saved, and it must not be used for real work.
 
