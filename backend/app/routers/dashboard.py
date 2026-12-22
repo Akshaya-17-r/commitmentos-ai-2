@@ -23,7 +23,7 @@ CAPABILITIES = {
                   "See who you report to"],
     "manager": ["See your own tasks from email, and open and overdue work per team (counts only)", "Approve leave for your Team Leads and their teams", "See every team and Team Lead that reports to you", "See headcount by team and department",
                 "Find people in your teams who have no Team Lead yet"],
-    "hr": ["See your own tasks from email, and how many people have connected Gmail", "Keep the holiday list and approve anyone's leave", "Add employees and give them a role, team and manager", "Reset passwords and unlock accounts",
+    "hr": ["See your own tasks from email, and how many people have connected Gmail", "Keep the holiday list and approve anyone's leave", "Import holidays and leave from Excel; the AI reads messy sheets", "Add employees and give them a role, team and manager", "Reset passwords and unlock accounts",
            "Deactivate leavers and reactivate returners", "See headcount by role and department, and the sign-in audit log"],
 }
 

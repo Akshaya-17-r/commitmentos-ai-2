@@ -6,8 +6,8 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 |---|---|---|
 | 1 | Sign-in with employee ID, email or phone; four roles (Employee, Team Lead, Manager, HR), each with its own dashboard and pages | Done |
 | 2 | Gmail: AI reads new work email and turns requests, meetings and deadlines into simple tasks on a calendar | Done |
-| 3 | One calendar with tasks, Google Calendar, leave and holidays; leave requests with approval; HR holiday list | **Done** |
-| 4 | Excel import of leaves and holidays (dates + reason), checked by AI and placed on the calendar | Next |
+| 3 | One calendar with tasks, Google Calendar, leave and holidays; leave requests with approval; HR holiday list | Done |
+| 4 | Excel/CSV import of holidays and leave: the AI reads the sheet, every row is checked, HR adds it to everyone's calendar | **Done** |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
@@ -103,6 +103,22 @@ Good to know:
 
 **Holidays page**: everyone sees the list; HR adds and removes holidays. Optional holidays show on the calendar but still count as working days.
 
+## Import holidays and leave from Excel (Phase 4)
+
+HR opens **Import from Excel**, picks what the file is (or lets the AI decide) and drops in an `.xlsx` or `.csv` file (up to 2 MB and 500 rows). Old `.xls` files need to be saved as `.xlsx` first.
+
+- **Holiday list:** a date and a name per row. Title rows, totals, dates in words ("1st May"), ranges ("29 Oct – 30 Oct", one holiday per day) and "RH"/"Optional" for restricted holidays are handled.
+- **Leave sheet:** employee ID, email or name; from and to dates; and optionally the type (CL, SL, EL/PL, WFH, comp off, LOP), half day and reason. Imported leave counts as approved by the HR person who imported it, and goes to each person's Google Calendar if they allow that.
+- Dates are read day first (03/04/2027 is 3 April). A year that's missing is taken as this year (or next year, for lists made in November or December).
+
+How it's read and checked:
+1. A rule-based reader finds the columns by their headings. It works without any AI key.
+2. If `GEMINI_API_KEY` is set, Gemini also reads the sheet, which copes with messy layouts and odd headings.
+3. Every row from either reader is checked again: real dates, sensible years, a name for each holiday, an employee who exists (a name shared by two people needs their ID), no clash with existing holidays or leave, and no days that are all weekends or holidays.
+4. Where the AI and the sheet disagree on a date, the row is marked **Check this** and is left unticked. It's only added if HR ticks it.
+
+Nothing is saved until HR presses **Add to calendar**. Every import can be undone from **Earlier imports**, which removes exactly what it added (and the Google Calendar events for imported leave). Templates for both kinds of file can be downloaded from the page.
+
 ## Security in Phase 1
 
 - Passwords are hashed with Argon2; nobody, including HR, can see a password.
@@ -119,7 +135,7 @@ cd backend
 .venv/bin/python -m pytest -q          (macOS/Linux)
 ```
 
-The 29 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2 and 3 tests replace Google and Gemini with fake replies. None of them test a real MongoDB, Google account or Gemini key.
+The 33 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2–4 tests replace Google and Gemini with fake replies. None of them test a real MongoDB, Google account or Gemini key.
 
 `backend/tests/mock_server.py` starts the API on that in-memory stand-in for checking the screens. It is **for testing only**: nothing is saved, and it must not be used for real work.
 

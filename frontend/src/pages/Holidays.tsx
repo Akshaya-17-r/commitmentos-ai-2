@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, PartyPopper, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -12,7 +13,8 @@ export default function HolidaysPage() {
   const { user } = useAuth();
   const isHr = user?.role === "hr";
   const qc = useQueryClient();
-  const [year, setYear] = useState(new Date().getFullYear());
+  const [params] = useSearchParams();
+  const [year, setYear] = useState(Number(params.get("year")) || new Date().getFullYear());
   const q = useQuery({ queryKey: ["holidays", year], queryFn: () => get<{ items: Holiday[] }>(`/holidays?year=${year}`) });
   const [f, setF] = useState({ date: "", name: "", optional: false });
   const [error, setError] = useState("");
@@ -33,7 +35,7 @@ export default function HolidaysPage() {
       <div className={isHr ? "grid gap-6 lg:grid-cols-3" : ""}>
         <Card className={isHr ? "lg:col-span-2" : ""}>
           <CardHeader title={`${year}`} description={q.data ? `${q.data.items.length} holidays` : undefined} icon={PartyPopper} />
-          {q.isLoading ? <Spinner /> : !q.data?.items.length ? <Empty icon={PartyPopper} title="No holidays added for this year" text={isHr ? "Add them here. In the next phase you can import them from Excel." : "HR hasn't added them yet."} /> : (
+          {q.isLoading ? <Spinner /> : !q.data?.items.length ? <Empty icon={PartyPopper} title="No holidays added for this year" text={isHr ? "Add them here, or import a whole list from Excel." : "HR hasn't added them yet."} /> : (
             <ul className="divide-y">
               {q.data.items.map((h) => (
                 <li key={h.id} className={`flex items-center gap-4 px-5 py-3 ${h.date < todayIso ? "opacity-60" : ""}`}>
@@ -57,6 +59,7 @@ export default function HolidaysPage() {
                 <ErrorText>{error}</ErrorText>
                 <Button type="submit" loading={add.isPending} className="w-full">Add holiday</Button>
                 <p className="text-xs text-muted">Optional holidays show on the calendar but still count as working days for leave.</p>
+                <Link to="/import" className="block text-sm text-primary hover:underline">Have the whole list in Excel? Import it</Link>
               </form>
             </CardBody>
           </Card>

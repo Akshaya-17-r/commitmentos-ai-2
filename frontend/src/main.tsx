@@ -17,6 +17,7 @@ import EmailPage from "@/pages/Email";
 import CalendarPage from "@/pages/Calendar";
 import LeavePage from "@/pages/Leave";
 import HolidaysPage from "@/pages/Holidays";
+import ImportPage from "@/pages/Import";
 
 if (localStorage.getItem("cos.theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -49,6 +50,7 @@ createRoot(document.getElementById("root")!).render(
               <Route index element={<DashboardPage />} />
               <Route path="team" element={<Protected roles={["employee", "team_lead", "manager"]}><TeamPage /></Protected>} />
               <Route path="employees" element={<Protected roles={["hr"]}><EmployeesPage /></Protected>} />
+              <Route path="import" element={<Protected roles={["hr"]}><ImportPage /></Protected>} />
               <Route path="activity" element={<Protected roles={["hr"]}><ActivityPage /></Protected>} />
               <Route path="tasks" element={<TasksPage />} />
               <Route path="email" element={<EmailPage />} />

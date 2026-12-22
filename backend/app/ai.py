@@ -84,12 +84,19 @@ def analyse_email(email: dict, reader: dict) -> dict:
         sent=email["received_at"].astimezone(tz).strftime("%Y-%m-%d %H:%M"), subject=email["subject"],
         body=(email.get("body") or email.get("snippet") or "")[:6000],
     )
+    raw = generate_json(prompt, SCHEMA)
+    return clean(raw, now.date())
+
+
+def generate_json(prompt: str, schema: dict, timeout: float = 60) -> dict:
+    """One Gemini call that must answer with JSON matching `schema`."""
+    s = get_settings()
     payload = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json", "responseJsonSchema": SCHEMA},
+        "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json", "responseJsonSchema": schema},
     }
     try:
-        with httpx.Client(timeout=60, transport=transport) as c:
+        with httpx.Client(timeout=timeout, transport=transport) as c:
             r = c.post(API.format(model=s.gemini_model), json=payload, headers={"x-goog-api-key": s.gemini_api_key})
     except httpx.HTTPError as e:
         raise AIError("Couldn't reach Gemini. Check your internet connection.") from e
@@ -97,10 +104,9 @@ def analyse_email(email: dict, reader: dict) -> dict:
         raise AIError(_reason(r, s.gemini_model))
     try:
         text = "".join(p.get("text", "") for p in r.json()["candidates"][0]["content"]["parts"])
-        raw = json.loads(text)
+        return json.loads(text)
     except (KeyError, IndexError, ValueError) as e:
-        raise AIError("Gemini gave an answer that couldn't be read. It will be retried on the next check.") from e
-    return clean(raw, now.date())
+        raise AIError("Gemini gave an answer that couldn't be read. Please try again.") from e
 
 
 def _reason(r: httpx.Response, model: str) -> str:
