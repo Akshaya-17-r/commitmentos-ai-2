@@ -1,0 +1,46 @@
+"""MongoDB connection and indexes."""
+from __future__ import annotations
+
+from pymongo import ASCENDING, DESCENDING, MongoClient
+from pymongo.database import Database
+
+from .config import get_settings
+
+_client: MongoClient | None = None
+_db: Database | None = None
+
+
+def connect(client: MongoClient | None = None) -> Database:
+    """Open the connection once. Tests pass in a mongomock client."""
+    global _client, _db
+    s = get_settings()
+    _client = client or MongoClient(s.mongodb_uri, serverSelectionTimeoutMS=8000, tz_aware=True)
+    _db = _client[s.mongodb_db]
+    ensure_indexes(_db)
+    return _db
+
+
+def get_db() -> Database:
+    if _db is None:
+        return connect()
+    return _db
+
+
+def ensure_indexes(db: Database) -> None:
+    users = db.users
+    users.create_index([("employee_id", ASCENDING)], unique=True)
+    users.create_index([("email", ASCENDING)], unique=True)
+    # Phone is optional, so only index documents that have one.
+    users.create_index([("phone", ASCENDING)], unique=True, partialFilterExpression={"phone": {"$type": "string"}})
+    users.create_index([("role", ASCENDING)])
+    users.create_index([("team_lead_id", ASCENDING)])
+    users.create_index([("manager_id", ASCENDING)])
+    db.audit_log.create_index([("at", DESCENDING)])
+
+
+def ping() -> bool:
+    try:
+        get_db().command("ping")
+        return True
+    except Exception:
+        return False

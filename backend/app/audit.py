@@ -1,0 +1,44 @@
+"""Append-only record of sign-ins and account changes, shown to HR."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from fastapi import Request
+
+from .db import get_db
+
+LABELS = {
+    "setup": "Created the first HR account",
+    "login": "Signed in",
+    "login_failed": "Failed sign-in",
+    "account_locked": "Account locked after failed sign-ins",
+    "logout": "Signed out",
+    "password_changed": "Changed password",
+    "user_created": "Added an employee",
+    "user_updated": "Updated an employee",
+    "password_reset": "Reset a password",
+    "user_activated": "Reactivated an account",
+    "user_deactivated": "Deactivated an account",
+}
+
+
+def record(action: str, request: Request | None, actor: dict | None = None, target: dict | None = None, detail: str | None = None) -> None:
+    get_db().audit_log.insert_one({
+        "at": datetime.now(timezone.utc),
+        "action": action,
+        "actor_id": actor["_id"] if actor else None,
+        "actor_name": actor["name"] if actor else None,
+        "target_id": target["_id"] if target else None,
+        "target_name": target["name"] if target else None,
+        "detail": detail,
+        "ip": request.client.host if request and request.client else None,
+    })
+
+
+def recent(limit: int = 20) -> list[dict]:
+    out = []
+    for e in get_db().audit_log.find({}, {"_id": 0}).sort("at", -1).limit(limit):
+        e["at"] = e["at"].isoformat()
+        e["label"] = LABELS.get(e["action"], e["action"])
+        out.append(e)
+    return out

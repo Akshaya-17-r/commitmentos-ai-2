@@ -1,0 +1,46 @@
+"""CommitmentOS AI v3 API — Phase 1: sign-in and role-based dashboards."""
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from . import db
+from .config import get_settings
+from .routers import auth, dashboard, users
+
+log = logging.getLogger("commitmentos")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    s = get_settings()
+    try:
+        if db._db is None:  # tests connect their own stand-in first
+            db.connect()
+        log.info("Connected to MongoDB database '%s'", s.mongodb_db)
+    except Exception as e:  # keep serving /api/health so the problem is visible in the browser
+        log.error("Could not connect to MongoDB: %s", e)
+    yield
+
+
+def create_app() -> FastAPI:
+    s = get_settings()
+    app = FastAPI(title=f"{s.app_name} API", version="3.1.0", lifespan=lifespan)
+    app.add_middleware(CORSMiddleware, allow_origins=[s.frontend_origin], allow_credentials=True,
+                       allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Requested-With"])
+    app.include_router(auth.router)
+    app.include_router(users.router)
+    app.include_router(dashboard.router)
+
+    @app.get("/api/health")
+    def health() -> dict:
+        ok = db.ping()
+        return {"ok": ok, "database": "connected" if ok else "not connected — check MONGODB_URI in backend/.env"}
+
+    return app
+
+
+app = create_app()

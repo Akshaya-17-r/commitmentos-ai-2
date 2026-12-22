@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-bg: oklch(0.985 0.003 260);
+  --color-surface: oklch(1 0 0);
+  --color-surface-2: oklch(0.97 0.005 260);
+  --color-border: oklch(0.91 0.008 260);
+  --color-fg: oklch(0.22 0.02 265);
+  --color-muted: oklch(0.52 0.02 262);
+  --color-primary: oklch(0.47 0.2 274);
+  --color-primary-fg: oklch(0.99 0 0);
+  --color-primary-soft: oklch(0.95 0.03 274);
+  --color-success: oklch(0.56 0.14 155);
+  --color-success-soft: oklch(0.95 0.04 155);
+  --color-warning: oklch(0.67 0.15 70);
+  --color-warning-soft: oklch(0.96 0.05 85);
+  --color-danger: oklch(0.56 0.2 25);
+  --color-danger-soft: oklch(0.96 0.03 25);
+  --color-info: oklch(0.58 0.13 240);
+  --color-info-soft: oklch(0.95 0.03 240);
+  --radius-card: 0.75rem;
+}
+
+.dark {
+  --color-bg: oklch(0.17 0.012 265);
+  --color-surface: oklch(0.21 0.014 265);
+  --color-surface-2: oklch(0.25 0.015 265);
+  --color-border: oklch(0.31 0.015 265);
+  --color-fg: oklch(0.94 0.008 260);
+  --color-muted: oklch(0.7 0.015 262);
+  --color-primary: oklch(0.68 0.16 274);
+  --color-primary-fg: oklch(0.16 0.02 274);
+  --color-primary-soft: oklch(0.3 0.06 274);
+  --color-success-soft: oklch(0.3 0.05 155);
+  --color-warning-soft: oklch(0.32 0.05 80);
+  --color-danger-soft: oklch(0.3 0.06 25);
+  --color-info-soft: oklch(0.3 0.05 240);
+}
+
+html, body, #root { height: 100%; }
+body {
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
+}
+* { border-color: var(--color-border); }
+:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+::selection { background: var(--color-primary-soft); }
+
+/* Role accents, used on the role chip and dashboard header */
+.role-employee { --role: oklch(0.55 0.13 240); }
+.role-team_lead { --role: oklch(0.56 0.14 155); }
+.role-manager { --role: oklch(0.6 0.15 60); }
+.role-hr { --role: oklch(0.55 0.18 330); }
