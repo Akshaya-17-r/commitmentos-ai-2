@@ -42,6 +42,9 @@ def _sync(user_id: str) -> dict:
     user = db.users.find_one({"_id": user_id})
     if not acct or not user:
         return {"error": "Gmail is not connected."}
+    if google.GMAIL_SCOPE not in acct.get("scopes", [google.GMAIL_SCOPE]):
+        from . import calsync
+        return {"calendar": calsync.sync_calendar(user_id)}
     started = datetime.now(timezone.utc)
     out = {"new_emails": 0, "analysed": 0, "work_emails": 0, "tasks_created": 0, "error": None}
     try:
@@ -69,6 +72,9 @@ def _sync(user_id: str) -> dict:
         db.gmail_accounts.update_one({"_id": acct["_id"]}, {"$set": {"last_error": str(e), "last_error_at": started}})
         return out
 
+    if google.CALENDAR_SCOPE in acct.get("scopes", []):
+        from . import calsync
+        out["calendar"] = calsync.sync_calendar(user_id, token)
     if s.ai_configured:
         r = analyse_pending(user)
         out.update({k: r[k] for k in ("analysed", "work_emails", "tasks_created")})
@@ -96,8 +102,11 @@ def analyse_pending(user: dict) -> dict:
         for t in res["tasks"]:
             if db.tasks.find_one({"user_id": user["_id"], "email_id": e["_id"], "title": t["title"]}, {"_id": 1}):
                 continue
-            db.tasks.insert_one(new_task(user["_id"], t, source="gmail", email=e))
+            task = new_task(user["_id"], t, source="gmail", email=e)
+            db.tasks.insert_one(task)
             created += 1
+            from . import calsync
+            calsync.push_task_if_enabled(user["_id"], task)
         db.emails.update_one({"_id": e["_id"]}, {
             "$set": {"status": "analysed", "is_work": res["is_work"], "category": res["category"], "summary": res["summary"],
                      "task_count": len(res["tasks"]), "analysed_at": datetime.now(timezone.utc), "ai_error": None},

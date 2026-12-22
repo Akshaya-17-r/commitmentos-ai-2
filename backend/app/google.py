@@ -1,6 +1,7 @@
-"""Google sign-in (OAuth 2.0) and the Gmail API, called over plain HTTPS.
+"""Google sign-in (OAuth 2.0), the Gmail API and the Calendar API, called over plain HTTPS.
 
-Only read access to Gmail is requested. Refresh tokens are stored encrypted.
+Gmail is read-only. Calendar access lets the app read events and add or change
+the events it created itself. Refresh tokens are stored encrypted.
 """
 from __future__ import annotations
 
@@ -20,7 +21,10 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
-SCOPES = "https://www.googleapis.com/auth/gmail.readonly"
+GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
+CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+SCOPES = f"{GMAIL_SCOPE} {CALENDAR_SCOPE}"
+CAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 
 # Tests replace this with httpx.MockTransport; it is None in normal use.
 transport: httpx.BaseTransport | None = None
@@ -184,3 +188,46 @@ def body_text(payload: dict) -> str:
     text = text.replace("\xa0", " ").replace("\u200b", "")
     text = "\n".join(line.strip() for line in re.sub(r"[ \t]+", " ", text).splitlines())
     return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+# ---- Google Calendar ------------------------------------------------------
+
+def list_events(token: str, time_min: datetime, time_max: datetime) -> list[dict]:
+    out: list[dict] = []
+    page = None
+    with _client() as c:
+        while True:
+            params = {"timeMin": time_min.isoformat(), "timeMax": time_max.isoformat(), "singleEvents": "true",
+                      "orderBy": "startTime", "maxResults": 250, "showDeleted": "false"}
+            if page:
+                params["pageToken"] = page
+            r = c.get(CAL, params=params, headers={"Authorization": f"Bearer {token}"})
+            if r.status_code != 200:
+                raise GoogleError(f"Google Calendar returned an error ({_google_reason(r)}).")
+            data = r.json()
+            out += data.get("items", [])
+            page = data.get("nextPageToken")
+            if not page or len(out) >= 1000:
+                return out
+
+
+def _cal(method: str, token: str, path: str = "", body: dict | None = None) -> dict:
+    with _client() as c:
+        r = c.request(method, CAL + path, json=body, headers={"Authorization": f"Bearer {token}"})
+    if r.status_code in (404, 410) and method == "DELETE":
+        return {}
+    if r.status_code not in (200, 204):
+        raise GoogleError(f"Google Calendar returned an error ({_google_reason(r)}).")
+    return r.json() if r.content else {}
+
+
+def insert_event(token: str, body: dict) -> dict:
+    return _cal("POST", token, "", body)
+
+
+def patch_event(token: str, event_id: str, body: dict) -> dict:
+    return _cal("PATCH", token, f"/{event_id}", body)
+
+
+def delete_event(token: str, event_id: str) -> None:
+    _cal("DELETE", token, f"/{event_id}")

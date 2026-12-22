@@ -11,17 +11,19 @@ from ..db import get_db
 from ..deps import ready_user
 from ..models import ROLE_LABELS, public_user
 from .tasks import public_task, task_counts, today
+from .calendar import who_is_away
+from .leave import LEAVE_LABEL, can_decide, managed_ids
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
 
 CAPABILITIES = {
-    "employee": ["See tasks the AI found in your work email, on a calendar", "See your profile and who you report to", "See your teammates and how to reach them",
+    "employee": ["See tasks the AI found in your work email, on a calendar", "See your tasks, Google Calendar, leave and holidays on one calendar", "Apply for leave and see who's away", "See your profile and who you report to", "See your teammates and how to reach them",
                  "Change your password and see your last sign-in"],
-    "team_lead": ["See your own tasks from email, and how busy each team member is (counts only)", "See everyone in your team and their contact details", "Spot new joiners and team members who haven't signed in yet",
+    "team_lead": ["See your own tasks from email, and how busy each team member is (counts only)", "Approve or decline your team's leave", "See everyone in your team and their contact details", "Spot new joiners and team members who haven't signed in yet",
                   "See who you report to"],
-    "manager": ["See your own tasks from email, and open and overdue work per team (counts only)", "See every team and Team Lead that reports to you", "See headcount by team and department",
+    "manager": ["See your own tasks from email, and open and overdue work per team (counts only)", "Approve leave for your Team Leads and their teams", "See every team and Team Lead that reports to you", "See headcount by team and department",
                 "Find people in your teams who have no Team Lead yet"],
-    "hr": ["See your own tasks from email, and how many people have connected Gmail", "Add employees and give them a role, team and manager", "Reset passwords and unlock accounts",
+    "hr": ["See your own tasks from email, and how many people have connected Gmail", "Keep the holiday list and approve anyone's leave", "Add employees and give them a role, team and manager", "Reset passwords and unlock accounts",
            "Deactivate leavers and reactivate returners", "See headcount by role and department, and the sign-in audit log"],
 }
 
@@ -55,6 +57,15 @@ def dashboard(user: dict = Depends(ready_user)) -> dict:
     ds = today().isoformat()
     upcoming = list(db.tasks.find({"user_id": me, "status": "open", "due_date": {"$ne": None}}).sort([("due_date", 1), ("due_time", 1)]).limit(5))
     acct = db.gmail_accounts.find_one({"user_id": me}, {"email": 1, "last_sync_at": 1, "last_error": 1})
+    ds_end = (today() + timedelta(days=60)).isoformat()
+    out["holidays_next"] = [{"date": h["date"], "name": h["name"], "optional": h.get("optional", False)}
+                            for h in db.holidays.find({"date": {"$gte": ds, "$lte": ds_end}}).sort("date", 1).limit(4)]
+    out["my_leave"] = [{"id": lv["_id"], "type_label": LEAVE_LABEL.get(lv["type"], "Leave"), "start_date": lv["start_date"], "end_date": lv["end_date"],
+                        "days": lv["days"], "status": lv["status"]}
+                       for lv in db.leaves.find({"user_id": me, "status": {"$in": ["pending", "approved"]}, "end_date": {"$gte": ds}}).sort("start_date", 1).limit(4)]
+    out["away"] = who_is_away(user)
+    ids = list(managed_ids(user)) + ([me] if can_decide(user, me) else [])
+    out["pending_approvals"] = db.leaves.count_documents({"user_id": {"$in": ids}, "status": "pending"}) if ids else 0
     out["my_tasks"] = {**mine, "next": [public_task(x) for x in upcoming], "today": ds,
                        "gmail": {"connected": bool(acct), "email": acct["email"] if acct else None,
                                  "last_sync_at": acct["last_sync_at"].isoformat() if acct and acct.get("last_sync_at") else None,

@@ -2,18 +2,24 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  AlertTriangle, CalendarCheck, CalendarClock, ListTodo, MailCheck, MailWarning, CheckCircle2, Clock, History, Lock, Mail, Phone, ShieldCheck, Sparkles,
+  AlertTriangle, CalendarCheck, PartyPopper, TreePalm, CalendarClock, ListTodo, MailCheck, MailWarning, CheckCircle2, Clock, History, Lock, Mail, Phone, ShieldCheck, Sparkles,
   UserCheck, UserMinus, UserPlus, Users, UsersRound, type LucideIcon,
 } from "lucide-react";
 import { get } from "@/lib/api";
 import type { AuditEntry, Contact, Role, Task, TaskCounts, User } from "@/lib/types";
 import { TaskRow } from "@/components/tasks";
-import { fmtDate, fmtDateTime } from "@/lib/utils";
+import { dayLabel, fmtDate, fmtDateTime } from "@/lib/utils";
 import { Avatar, Badge, Button, Card, CardBody, CardHeader, Empty, RoleBadge, Spinner, Stat } from "@/components/ui";
 
 type Count = { name: string; count: number };
 interface MyTasks extends TaskCounts { next: Task[]; today: string; gmail: { connected: boolean; email: string | null; last_sync_at: string | null; last_error: string | null } }
-interface Base { role: Role; role_label: string; me: User; capabilities: string[]; my_tasks: MyTasks }
+interface Away { name: string; type_label: string; start_date: string; end_date: string; half_day: boolean; today: boolean }
+interface Base {
+  role: Role; role_label: string; me: User; capabilities: string[]; my_tasks: MyTasks;
+  holidays_next: { date: string; name: string; optional: boolean }[];
+  my_leave: { id: string; type_label: string; start_date: string; end_date: string; days: number; status: string }[];
+  away: Away[]; pending_approvals: number;
+}
 type Load = TaskCounts & { id: string; name: string; gmail_connected: boolean };
 type TeamLoad = { team_lead: string; open: number; overdue: number; due_week: number; done_7d: number };
 interface EmpDash extends Base { team_lead: Contact | null; manager: Contact | null; teammates: User[] }
@@ -31,7 +37,14 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <Hero d={d} />
+      {d.pending_approvals > 0 && (
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-warning/40 bg-warning-soft/50 px-5 py-3">
+          <div className="flex items-center gap-2 text-sm"><TreePalm className="size-4 text-warning" />{d.pending_approvals} leave {d.pending_approvals === 1 ? "request is" : "requests are"} waiting for your approval.</div>
+          <Link to="/leave"><Button size="sm">Review</Button></Link>
+        </Card>
+      )}
       <MyTasksPanel t={d.my_tasks} />
+      <TimeOffPanel d={d} />
       {d.role === "employee" && <EmployeeView d={d as EmpDash} />}
       {d.role === "team_lead" && <TeamLeadView d={d as TlDash} />}
       {d.role === "manager" && <ManagerView d={d as MgrDash} />}
@@ -300,7 +313,7 @@ function ComingNext() {
   return (
     <Card className="flex flex-wrap items-center gap-3 border-dashed px-5 py-4 text-sm text-muted">
       <Sparkles className="size-4 text-primary" />
-      <span>Coming next: Google Calendar sync, and importing leave and holidays from Excel onto the calendar.</span>
+      <span>Coming next: import leave and holidays from an Excel file; the AI checks the dates and puts them on everyone's calendar.</span>
       <ShieldCheck className="ml-auto hidden size-4 sm:block" />
     </Card>
   );
@@ -352,5 +365,34 @@ function WorkloadTable({ rows }: { rows: Load[] }) {
         </table></div>
       ) : <Empty icon={ListTodo} title="No one in your team yet" />}
     </Card>
+  );
+}
+
+function TimeOffPanel({ d }: { d: Base }) {
+  const range = (s: string, e: string) => (s === e ? dayLabel(s) : `${dayLabel(s)} – ${dayLabel(e)}`);
+  return (
+    <div className="grid gap-6 lg:grid-cols-3">
+      <Card>
+        <CardHeader title="Who's away" description="Next 7 days" icon={TreePalm} action={<Link to="/calendar"><Button variant="outline" size="sm">Calendar</Button></Link>} />
+        {d.away.length ? <ul className="divide-y">{d.away.map((a, i) => (
+          <li key={i} className="flex items-center gap-3 px-5 py-2.5 text-sm"><Avatar name={a.name} className="size-7" />
+            <div className="min-w-0 flex-1"><div className="truncate font-medium">{a.name}</div><div className="text-xs text-muted">{a.type_label} · {range(a.start_date, a.end_date)}</div></div>
+            {a.today && <Badge tone="info">Today</Badge>}</li>))}</ul>
+          : <Empty icon={TreePalm} title="Everyone's in" />}
+      </Card>
+      <Card>
+        <CardHeader title="My leave" icon={TreePalm} action={<Link to="/leave"><Button variant="outline" size="sm">Apply</Button></Link>} />
+        {d.my_leave.length ? <ul className="divide-y">{d.my_leave.map((l) => (
+          <li key={l.id} className="flex items-center gap-3 px-5 py-2.5 text-sm"><div className="min-w-0 flex-1"><div className="font-medium">{l.type_label}</div><div className="text-xs text-muted">{range(l.start_date, l.end_date)} · {l.days} day{l.days === 1 ? "" : "s"}</div></div>
+            <Badge tone={l.status === "approved" ? "success" : "warning"}>{l.status === "approved" ? "Approved" : "Pending"}</Badge></li>))}</ul>
+          : <Empty icon={TreePalm} title="No upcoming leave" />}
+      </Card>
+      <Card>
+        <CardHeader title="Next holidays" icon={PartyPopper} action={<Link to="/holidays"><Button variant="outline" size="sm">All</Button></Link>} />
+        {d.holidays_next.length ? <ul className="divide-y">{d.holidays_next.map((h) => (
+          <li key={h.date} className="flex items-center gap-3 px-5 py-2.5 text-sm"><div className="w-24 shrink-0 text-muted">{dayLabel(h.date)}</div><div className="flex-1">{h.name}</div>{h.optional && <Badge>Optional</Badge>}</li>))}</ul>
+          : <Empty icon={PartyPopper} title="None in the next 60 days" />}
+      </Card>
+    </div>
   );
 }

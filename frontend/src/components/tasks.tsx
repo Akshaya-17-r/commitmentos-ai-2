@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Check, Circle, Mail, Pencil, Trash2 } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarPlus, CalendarX, Check, Circle, ExternalLink, Mail, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { api, patch, post } from "@/lib/api";
-import type { Priority, Task, TaskKind } from "@/lib/types";
+import { api, get, patch, post } from "@/lib/api";
+import type { GmailStatus, Priority, Task, TaskKind } from "@/lib/types";
 import { cn, dayLabel, timeLabel } from "@/lib/utils";
 import { Badge, Button, Dialog, DialogContent, ErrorText, Field, Input, Select, type Tone } from "./ui";
 
@@ -13,7 +13,7 @@ export const PRIORITY_DOT: Record<Priority, string> = { high: "bg-danger", mediu
 
 export function useTaskActions() {
   const qc = useQueryClient();
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["tasks"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); qc.invalidateQueries({ queryKey: ["emails"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["tasks"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); qc.invalidateQueries({ queryKey: ["emails"] }); qc.invalidateQueries({ queryKey: ["calendar"] }); };
   const toggle = useMutation({
     mutationFn: (t: Task) => patch<Task>(`/tasks/${t.id}`, { status: t.status === "open" ? "done" : "open" }),
     onSuccess: (t) => { refresh(); if (t.status === "done") toast.success("Marked done."); },
@@ -24,11 +24,32 @@ export function useTaskActions() {
     onSuccess: () => { refresh(); toast.success("Task removed."); },
     onError: (e) => toast.error((e as Error).message),
   });
-  return { toggle, remove, refresh };
+  const toGoogle = useMutation({
+    mutationFn: async (t: Task) => {
+      type R = { added?: boolean; updated?: boolean; conflicts: { title: string; start_time: string | null; end_time: string | null }[] };
+      let r = await post<R>(`/tasks/${t.id}/calendar`, {});
+      if (!r.added && !r.updated && r.conflicts.length) {
+        const list = r.conflicts.map((c) => `• ${c.title} (${timeLabel(c.start_time)}–${timeLabel(c.end_time)})`).join("\n");
+        if (!confirm(`"${t.title}" clashes with:\n${list}\n\nAdd it to Google Calendar anyway?`)) return null;
+        r = await post<R>(`/tasks/${t.id}/calendar`, { force: true });
+      }
+      return r;
+    },
+    onSuccess: (r) => { refresh(); qc.invalidateQueries({ queryKey: ["calendar"] }); if (r) toast.success("Added to Google Calendar."); },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  const fromGoogle = useMutation({
+    mutationFn: (t: Task) => api(`/tasks/${t.id}/calendar`, { method: "DELETE" }),
+    onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ["calendar"] }); toast.success("Removed from Google Calendar."); },
+    onError: (e) => toast.error((e as Error).message),
+  });
+  return { toggle, remove, refresh, toGoogle, fromGoogle };
 }
 
-export function TaskRow({ t, today, onEdit, compact }: { t: Task; today?: string; onEdit?: (t: Task) => void; compact?: boolean }) {
-  const { toggle, remove } = useTaskActions();
+export function TaskRow({ t, today, onEdit, compact, googleOn }: { t: Task; today?: string; onEdit?: (t: Task) => void; compact?: boolean; googleOn?: boolean }) {
+  const { toggle, remove, toGoogle, fromGoogle } = useTaskActions();
+  const gs = useQuery({ queryKey: ["gmail-status"], queryFn: () => get<GmailStatus>("/gmail/status"), staleTime: 60_000, enabled: googleOn === undefined && !!onEdit });
+  googleOn = googleOn ?? gs.data?.calendar_connected;
   const done = t.status === "done";
   return (
     <li className="group flex items-start gap-3 px-5 py-3">
@@ -43,11 +64,18 @@ export function TaskRow({ t, today, onEdit, compact }: { t: Task; today?: string
           <span className={cn(t.overdue && "font-medium text-danger")}>{t.overdue ? "Overdue · " : ""}{dayLabel(t.due_date, today)}{t.due_time ? `, ${timeLabel(t.due_time)}` : ""}</span>
           {t.kind !== "task" && <Badge>{KIND_LABEL[t.kind]}</Badge>}
           {!done && t.priority !== "medium" && <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority === "high" ? "High priority" : "Low priority"}</Badge>}
+          {t.in_google_calendar && (t.calendar_link
+            ? <a href={t.calendar_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">In Google Calendar<ExternalLink className="size-3" /></a>
+            : <span className="text-primary">In Google Calendar</span>)}
+          {t.in_google_calendar && !!t.calendar_conflicts?.length && <Badge tone="warning">Clashes with {t.calendar_conflicts[0].title}</Badge>}
           {t.source === "gmail" && !compact && <span className="inline-flex items-center gap-1" title={t.email_subject || ""}><Mail className="size-3" />{t.email_from ? `From ${t.email_from}` : "From email"}{t.email_subject ? `: ${t.email_subject}` : ""}</span>}
         </div>
       </div>
       {onEdit && (
         <div className="flex gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+          {googleOn && t.due_date && !done && (t.in_google_calendar
+            ? <Button variant="ghost" size="icon" onClick={() => fromGoogle.mutate(t)} loading={fromGoogle.isPending} aria-label={`Remove "${t.title}" from Google Calendar`} title="Remove from Google Calendar"><CalendarX /></Button>
+            : <Button variant="ghost" size="icon" onClick={() => toGoogle.mutate(t)} loading={toGoogle.isPending} aria-label={`Add "${t.title}" to Google Calendar`} title="Add to Google Calendar"><CalendarPlus /></Button>)}
           <Button variant="ghost" size="icon" onClick={() => onEdit(t)} aria-label={`Edit "${t.title}"`}><Pencil /></Button>
           <Button variant="ghost" size="icon" onClick={() => confirm(`Remove "${t.title}"?`) && remove.mutate(t)} aria-label={`Remove "${t.title}"`}><Trash2 /></Button>
         </div>

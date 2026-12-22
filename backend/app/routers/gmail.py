@@ -38,7 +38,12 @@ def gmail_status(user: dict = Depends(ready_user)) -> dict:
         "missing": [k for k, ok in (("GOOGLE_CLIENT_ID", s.google_client_id), ("GOOGLE_CLIENT_SECRET", s.google_client_secret),
                                      ("TOKEN_ENCRYPTION_KEY", s.token_encryption_key), ("GEMINI_API_KEY", s.gemini_api_key)) if not ok],
         "redirect_uri": s.google_redirect_uri, "sync_minutes": s.gmail_sync_minutes,
-        "connected": bool(acct), "email": acct["email"] if acct else None,
+        "connected": bool(acct) and google.GMAIL_SCOPE in acct.get("scopes", [google.GMAIL_SCOPE]),
+        "google_connected": bool(acct),
+        "calendar_connected": bool(acct) and google.CALENDAR_SCOPE in acct.get("scopes", []),
+        "calendar_synced_at": iso(acct.get("cal_synced_at")) if acct else None, "calendar_error": acct.get("cal_error") if acct else None,
+        "push_tasks": bool(acct and acct.get("push_tasks")), "push_leave": bool(acct and acct.get("push_leave", True)),
+        "email": acct["email"] if acct else None,
         "connected_at": iso(acct.get("connected_at")) if acct else None,
         "last_sync_at": iso(acct.get("last_sync_at")) if acct else None,
         "last_error": acct.get("last_error") if acct else None,
@@ -75,8 +80,9 @@ def gmail_callback(request: Request, state: str = "", code: str = "", error: str
         return _back(gmail_error="That Google sign-in link expired or wasn't yours. Please press Connect Gmail again.")
     try:
         tokens = google.exchange_code(code)
-        if google.SCOPES not in tokens.get("scope", ""):
-            return _back(gmail_error="Please tick the box that lets CommitmentOS read your Gmail, then try again.")
+        granted = [sc for sc in (google.GMAIL_SCOPE, google.CALENDAR_SCOPE) if sc in tokens.get("scope", "").split()]
+        if not granted:
+            return _back(gmail_error="Please tick the boxes that let CommitmentOS read your Gmail and calendar, then try again.")
         refresh = tokens.get("refresh_token")
         if not refresh:
             return _back(gmail_error="Google didn't give lasting access. Remove CommitmentOS at myaccount.google.com/permissions and connect again.")
@@ -85,15 +91,18 @@ def gmail_callback(request: Request, state: str = "", code: str = "", error: str
         return _back(gmail_error=str(e))
     now = datetime.now(timezone.utc)
     old = db.gmail_accounts.find_one({"user_id": user["_id"]})
-    if old and old["email"] != address:
-        db.emails.delete_many({"user_id": user["_id"]})  # a different mailbox: start fresh
+    if old and old["email"] != address:  # a different Google account: start fresh
+        db.emails.delete_many({"user_id": user["_id"]})
+        db.calendar_events.delete_many({"user_id": user["_id"]})
     db.gmail_accounts.update_one({"user_id": user["_id"]}, {"$set": {
         "email": address, "refresh_token": google.encrypt(refresh), "connected_at": now, "last_error": None,
+        "scopes": granted, "cal_error": None,
         **({"last_sync_at": None} if not old or old["email"] != address else {}),
     }, "$setOnInsert": {"_id": uuid.uuid4().hex}}, upsert=True)
     audit.record("gmail_connected", request, actor=user, target=user, detail=address)
     _start_sync(user["_id"])
-    return _back(gmail="connected")
+    return _back(gmail="connected", calendar="1" if google.CALENDAR_SCOPE in granted else "0",
+                 mail="1" if google.GMAIL_SCOPE in granted else "0")
 
 
 @router.post("/gmail/sync", status_code=202)
@@ -117,6 +126,9 @@ def gmail_disconnect(request: Request, user: dict = Depends(ready_user)) -> dict
             pass
         db.gmail_accounts.delete_one({"_id": acct["_id"]})
         db.emails.delete_many({"user_id": user["_id"]})
+        db.calendar_events.delete_many({"user_id": user["_id"]})
+        db.tasks.update_many({"user_id": user["_id"]}, {"$unset": {"google_event_id": ""}})
+        db.leaves.update_many({"user_id": user["_id"]}, {"$unset": {"google_event_id": ""}})
         audit.record("gmail_disconnected", request, actor=user, target=user, detail=acct["email"])
     return {"ok": True}
 

@@ -45,6 +45,9 @@ class FakeGoogle:
         self.listed = ["m1", "m2", "m3"]
         self.revoked = []
         self.calls = []
+        self.scope = google.SCOPES
+        self.events: dict[str, dict] = {}  # Google Calendar, by event id
+        self.n = 0
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         self.calls.append(str(req.url))
@@ -52,19 +55,39 @@ class FakeGoogle:
             form = parse_qs(req.content.decode())
             if form["grant_type"][0] == "authorization_code":
                 assert form["code"][0] == "good-code"
-                return httpx.Response(200, json={"access_token": "at", "refresh_token": "rt-secret", "scope": google.SCOPES})
+                return httpx.Response(200, json={"access_token": "at", "refresh_token": "rt-secret", "scope": self.scope})
             assert form["refresh_token"][0] == "rt-secret"
             return httpx.Response(200, json={"access_token": "at"})
         if req.url.path == "/revoke":
             self.revoked.append(parse_qs(req.content.decode())["token"][0])
             return httpx.Response(200)
         assert req.headers["authorization"] == "Bearer at"
+        if "/calendar/v3/" in req.url.path:
+            return self.calendar(req)
         if req.url.path.endswith("/profile"):
             return httpx.Response(200, json={"emailAddress": "Divya.Dev@gmail.example"})
         if req.url.path.endswith("/messages"):
             return httpx.Response(200, json={"messages": [{"id": i} for i in self.listed]})
         mid = req.url.path.rsplit("/", 1)[1]
         return httpx.Response(200, json=self.messages[mid])
+
+
+    def calendar(self, req: httpx.Request) -> httpx.Response:
+        tail = req.url.path.split("/events", 1)[1].strip("/")
+        if req.method == "GET":
+            return httpx.Response(200, json={"items": list(self.events.values())})
+        if req.method == "POST":
+            self.n += 1
+            ev = {**json.loads(req.content), "id": f"ev{self.n}", "htmlLink": f"https://calendar.google.com/ev{self.n}"}
+            self.events[ev["id"]] = ev
+            return httpx.Response(200, json=ev)
+        if tail not in self.events:
+            return httpx.Response(404, json={"error": {"message": "Not Found"}})
+        if req.method == "PATCH":
+            self.events[tail].update(json.loads(req.content))
+            return httpx.Response(200, json=self.events[tail])
+        del self.events[tail]
+        return httpx.Response(204)
 
 
 class FakeGemini:
@@ -123,7 +146,7 @@ def test_status_before_connecting(client, divya):
 
 def test_connect_and_first_check_creates_tasks(client, divya, fakes):
     g, m = fakes
-    assert connect(client) == "/email?gmail=connected"
+    assert connect(client) == "/email?gmail=connected&calendar=1&mail=1"
     s = client.get("/api/gmail/status").json()
     assert s["connected"] and s["email"] == "divya.dev@gmail.example" and s["last_error"] is None
     db = get_db()

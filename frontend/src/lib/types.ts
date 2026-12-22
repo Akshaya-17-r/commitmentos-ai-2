@@ -38,6 +38,7 @@ export interface Task {
   due_date: string | null; due_time: string | null; status: "open" | "done"; source: "gmail" | "manual";
   asked_by?: string | null; email_id?: string | null; email_subject?: string | null; email_from?: string | null;
   overdue: boolean; created_at?: string | null; completed_at?: string | null;
+  in_google_calendar?: boolean; calendar_link?: string | null; calendar_conflicts?: { title: string; start_time: string | null; end_time: string | null }[];
 }
 
 export interface TaskCounts { open: number; overdue: number; due_today: number; due_week: number; done_7d: number }
@@ -46,10 +47,27 @@ export interface GmailStatus {
   gmail_configured: boolean; ai_configured: boolean; missing: string[]; redirect_uri: string; sync_minutes: number;
   connected: boolean; email: string | null; connected_at: string | null; last_sync_at: string | null; last_error: string | null;
   syncing: boolean; emails: number; work_emails: number; waiting: number;
+  google_connected: boolean; calendar_connected: boolean; calendar_synced_at: string | null; calendar_error: string | null;
+  push_tasks: boolean; push_leave: boolean;
 }
 
 export interface EmailItem {
   id: string; subject: string; from_name: string; from_email: string; received_at: string; snippet?: string;
   status: "pending" | "failed" | "analysed"; is_work?: boolean | null; category?: string | null; summary?: string | null;
   ai_error?: string | null; tasks: { id: string; title: string; status: string; due_date: string | null }[]; gmail_url: string;
+}
+
+export type LeaveType = "casual" | "sick" | "earned" | "wfh" | "comp_off" | "unpaid" | "other";
+export interface Leave {
+  id: string; user_id: string; name: string; type: LeaveType; type_label: string; start_date: string; end_date: string;
+  half_day: boolean; days: number; status: "pending" | "approved" | "rejected" | "cancelled"; reason: string | null;
+  approver_name: string | null; decided_by_name: string | null; decided_at: string | null; note: string | null; created_at: string | null;
+  mine: boolean; in_google_calendar: boolean;
+}
+export interface Holiday { id: string; date: string; name: string; optional: boolean; weekday?: string }
+export interface CalEvent { id: string; title: string; start_date: string; end_date: string; start_time: string | null; end_time: string | null; all_day: boolean; location?: string | null; link?: string | null; meet?: string | null; busy: boolean }
+export interface CalLeave { id: string; user_id: string; name: string; mine: boolean; type: LeaveType; type_label: string; start_date: string; end_date: string; half_day: boolean; status: string }
+export interface CalendarData {
+  today: string; tasks: Task[]; events: CalEvent[]; leaves: CalLeave[]; holidays: Holiday[];
+  google: { connected: boolean; synced_at: string | null; error: string | null; push_tasks: boolean; push_leave: boolean; google_account: boolean };
 }
