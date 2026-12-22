@@ -7,7 +7,11 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 | 1 | Sign-in with employee ID, email or phone; four roles (Employee, Team Lead, Manager, HR), each with its own dashboard and pages | Done |
 | 2 | Gmail: AI reads new work email and turns requests, meetings and deadlines into simple tasks on a calendar | Done |
 | 3 | One calendar with tasks, Google Calendar, leave and holidays; leave requests with approval; HR holiday list | Done |
-| 4 | Excel/CSV import of holidays and leave: the AI reads the sheet, every row is checked, HR adds it to everyone's calendar | **Done** |
+| 4 | Excel/CSV import of holidays and leave: the AI reads the sheet, every row is checked, HR adds it to everyone's calendar | Done |
+| 5 | Delegation and follow-ups: leads assign tasks, people post updates, automatic reminders, overload warnings, notification bell | **Done** |
+| 6 | Meeting scheduler: free slots from everyone's Google Calendar (free/busy only), organizer approves before invites | Next |
+| 7 | Jira sync: issues into My tasks and the calendar, sprint workload on dashboards | Planned |
+| 8 | AI assistant chat over your own data; asks before changing anything | Planned |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
@@ -119,6 +123,27 @@ How it's read and checked:
 
 Nothing is saved until HR presses **Add to calendar**. Every import can be undone from **Earlier imports**, which removes exactly what it added (and the Google Calendar events for imported leave). Templates for both kinds of file can be downloaded from the page.
 
+## Delegation and follow-ups (Phase 5)
+
+**Delegate page** (Team Leads, Managers, HR)
+- Assign a task to anyone you manage: a Team Lead to their team, a Manager to their Team Leads and those teams, HR to anyone.
+- The picker shows each person's open tasks. Someone with at least 6 open tasks and 1.5× the team average, or 3+ overdue, is marked **Overloaded**.
+- If the due date falls on the person's approved leave, you're asked before it's assigned.
+- The list shows status (not started, in progress, blocked, done), overdue, the latest update and "no update for 3+ days". You can remind them (once per 12 hours), change the task or its date, move it to someone else, or cancel it. They're told each time.
+- **Summarise with AI** gives a short plain status of what you assigned and practical next steps. It only uses tasks you assigned.
+
+**For the person doing the task**
+- Assigned tasks show in My tasks and on the calendar with "From <name>".
+- They post updates (not started, in progress, blocked with a reason, done) with a short note; whoever assigned it is notified. They can't change or delete the task itself.
+
+**Automatic follow-ups** (every 15 minutes, `FOLLOWUP_MINUTES`; each reminder is sent once)
+- A day before and on the due date: a reminder to the person.
+- Overdue assigned tasks: a reminder to the person and a note to whoever assigned it, once a day for up to 3 days.
+- No update on an assigned task for 3 days: a nudge to the person.
+- Leave waiting more than 2 days: a reminder to the approver.
+
+**Bell**: everyone gets notifications in the app's header: tasks assigned, changed or cancelled, updates, reminders, leave requests and decisions. They are in-app only; nothing is emailed.
+
 ## Security in Phase 1
 
 - Passwords are hashed with Argon2; nobody, including HR, can see a password.
@@ -135,7 +160,7 @@ cd backend
 .venv/bin/python -m pytest -q          (macOS/Linux)
 ```
 
-The 33 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2–4 tests replace Google and Gemini with fake replies. None of them test a real MongoDB, Google account or Gemini key.
+The 37 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2–5 tests replace Google and Gemini with fake replies. None of them test a real MongoDB, Google account or Gemini key.
 
 `backend/tests/mock_server.py` starts the API on that in-memory stand-in for checking the screens. It is **for testing only**: nothing is saved, and it must not be used for real work.
 

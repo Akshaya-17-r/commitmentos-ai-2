@@ -19,6 +19,8 @@ interface Base {
   holidays_next: { date: string; name: string; optional: boolean }[];
   my_leave: { id: string; type_label: string; start_date: string; end_date: string; days: number; status: string }[];
   away: Away[]; pending_approvals: number;
+  assigned_to_me: { open: number; overdue: number };
+  delegation?: { open: number; overdue: number; blocked: number; quiet: number; overloaded: { name: string; open: number; overdue: number }[] };
 }
 type Load = TaskCounts & { id: string; name: string; gmail_connected: boolean };
 type TeamLoad = { team_lead: string; open: number; overdue: number; due_week: number; done_7d: number };
@@ -43,7 +45,8 @@ export default function DashboardPage() {
           <Link to="/leave"><Button size="sm">Review</Button></Link>
         </Card>
       )}
-      <MyTasksPanel t={d.my_tasks} />
+      {d.delegation && <DelegationPanel x={d.delegation} />}
+      <MyTasksPanel t={d.my_tasks} assigned={d.assigned_to_me} />
       <TimeOffPanel d={d} />
       {d.role === "employee" && <EmployeeView d={d as EmpDash} />}
       {d.role === "team_lead" && <TeamLeadView d={d as TlDash} />}
@@ -319,11 +322,11 @@ function ComingNext() {
   );
 }
 
-function MyTasksPanel({ t }: { t: MyTasks }) {
+function MyTasksPanel({ t, assigned }: { t: MyTasks; assigned: { open: number; overdue: number } }) {
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <Card className="lg:col-span-2">
-        <CardHeader title="Your next tasks" description="From your work email and the ones you added" icon={CalendarCheck}
+        <CardHeader title="Your next tasks" description={assigned.open ? `${assigned.open} assigned to you by your lead${assigned.overdue ? `, ${assigned.overdue} overdue` : ""}` : "From your work email, your lead and the ones you added"} icon={CalendarCheck}
           action={<Link to="/tasks"><Button variant="outline" size="sm">Open calendar</Button></Link>} />
         <div className="grid grid-cols-4 divide-x border-b text-center">
           {([["Overdue", t.overdue, "text-danger"], ["Today", t.due_today, ""], ["Next 7 days", t.due_week, ""], ["Open", t.open, ""]] as const).map(([l, v, c]) => (
@@ -394,5 +397,21 @@ function TimeOffPanel({ d }: { d: Base }) {
           : <Empty icon={PartyPopper} title="None in the next 60 days" />}
       </Card>
     </div>
+  );
+}
+
+function DelegationPanel({ x }: { x: NonNullable<Base["delegation"]> }) {
+  return (
+    <Card>
+      <CardHeader title="Work you've assigned" icon={ListTodo} action={<Link to="/delegate"><Button variant="outline" size="sm">Open Delegate</Button></Link>} />
+      <div className="grid grid-cols-4 divide-x border-b text-center">
+        {([["Open", x.open, ""], ["Overdue", x.overdue, "text-danger"], ["Blocked", x.blocked, "text-warning"], ["Quiet 3+ days", x.quiet, ""]] as const).map(([l, v, c]) => (
+          <div key={l} className="py-3"><div className={`text-xl font-semibold tabular-nums ${v ? c : ""}`}>{v}</div><div className="text-xs text-muted">{l}</div></div>))}
+      </div>
+      {x.overloaded.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 px-5 py-3 text-sm"><AlertTriangle className="size-4 text-warning" />Looks overloaded:
+          {x.overloaded.map((o) => <Badge key={o.name} tone="warning">{o.name} · {o.open} open{o.overdue ? `, ${o.overdue} overdue` : ""}</Badge>)}</div>
+      ) : <div className="px-5 py-3 text-sm text-muted">No one in your team looks overloaded.</div>}
+    </Card>
   );
 }

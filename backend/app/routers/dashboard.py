@@ -17,11 +17,11 @@ from .leave import LEAVE_LABEL, can_decide, managed_ids
 router = APIRouter(prefix="/api", tags=["dashboard"])
 
 CAPABILITIES = {
-    "employee": ["See tasks the AI found in your work email, on a calendar", "See your tasks, Google Calendar, leave and holidays on one calendar", "Apply for leave and see who's away", "See your profile and who you report to", "See your teammates and how to reach them",
+    "employee": ["See tasks the AI found in your work email, and tasks assigned to you", "See your tasks, Google Calendar, leave and holidays on one calendar", "Apply for leave and see who's away", "See your profile and who you report to", "See your teammates and how to reach them",
                  "Change your password and see your last sign-in"],
-    "team_lead": ["See your own tasks from email, and how busy each team member is (counts only)", "Approve or decline your team's leave", "See everyone in your team and their contact details", "Spot new joiners and team members who haven't signed in yet",
+    "team_lead": ["See your own tasks from email, and how busy each team member is (counts only)", "Assign tasks to your team and follow them up", "Approve or decline your team's leave", "See everyone in your team and their contact details", "Spot new joiners and team members who haven't signed in yet",
                   "See who you report to"],
-    "manager": ["See your own tasks from email, and open and overdue work per team (counts only)", "Approve leave for your Team Leads and their teams", "See every team and Team Lead that reports to you", "See headcount by team and department",
+    "manager": ["See your own tasks from email, and open and overdue work per team (counts only)", "Assign tasks to your Team Leads and their teams", "Approve leave for your Team Leads and their teams", "See every team and Team Lead that reports to you", "See headcount by team and department",
                 "Find people in your teams who have no Team Lead yet"],
     "hr": ["See your own tasks from email, and how many people have connected Gmail", "Keep the holiday list and approve anyone's leave", "Import holidays and leave from Excel; the AI reads messy sheets", "Add employees and give them a role, team and manager", "Reset passwords and unlock accounts",
            "Deactivate leavers and reactivate returners", "See headcount by role and department, and the sign-in audit log"],
@@ -55,7 +55,7 @@ def dashboard(user: dict = Depends(ready_user)) -> dict:
                  "capabilities": CAPABILITIES[role]}
     mine = task_counts(db, [me])[me]
     ds = today().isoformat()
-    upcoming = list(db.tasks.find({"user_id": me, "status": "open", "due_date": {"$ne": None}}).sort([("due_date", 1), ("due_time", 1)]).limit(5))
+    upcoming = list(db.tasks.find({"user_id": me, "status": {"$in": ["open", "in_progress", "blocked"]}, "due_date": {"$ne": None}}).sort([("due_date", 1), ("due_time", 1)]).limit(5))
     acct = db.gmail_accounts.find_one({"user_id": me}, {"email": 1, "last_sync_at": 1, "last_error": 1})
     ds_end = (today() + timedelta(days=60)).isoformat()
     out["holidays_next"] = [{"date": h["date"], "name": h["name"], "optional": h.get("optional", False)}
@@ -64,6 +64,11 @@ def dashboard(user: dict = Depends(ready_user)) -> dict:
                         "days": lv["days"], "status": lv["status"]}
                        for lv in db.leaves.find({"user_id": me, "status": {"$in": ["pending", "approved"]}, "end_date": {"$gte": ds}}).sort("start_date", 1).limit(4)]
     out["away"] = who_is_away(user)
+    out["assigned_to_me"] = {"open": db.tasks.count_documents({"user_id": me, "assigned_by": {"$nin": [None, me]}, "status": {"$in": ["open", "in_progress", "blocked"]}}),
+                             "overdue": db.tasks.count_documents({"user_id": me, "assigned_by": {"$nin": [None, me]}, "status": {"$in": ["open", "in_progress", "blocked"]}, "due_date": {"$lt": ds, "$ne": None}})}
+    if role != "employee":
+        from .delegation import team_followup_stats
+        out["delegation"] = team_followup_stats(user)
     ids = list(managed_ids(user)) + ([me] if can_decide(user, me) else [])
     out["pending_approvals"] = db.leaves.count_documents({"user_id": {"$in": ids}, "status": "pending"}) if ids else 0
     out["my_tasks"] = {**mine, "next": [public_task(x) for x in upcoming], "today": ds,

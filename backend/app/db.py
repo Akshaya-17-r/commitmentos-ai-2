@@ -49,6 +49,10 @@ def ensure_indexes(db: Database) -> None:
     db.holidays.create_index([("date", ASCENDING)], unique=True)
     # Phase 4
     db.imports.create_index([("created_at", DESCENDING)])
+    # Phase 5
+    db.tasks.create_index([("assigned_by", ASCENDING), ("status", ASCENDING)])
+    db.notifications.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
+    db.notifications.create_index([("user_id", ASCENDING), ("key", ASCENDING)])
 
 
 def ping() -> bool:

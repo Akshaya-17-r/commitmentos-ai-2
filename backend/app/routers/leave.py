@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, model_validator
 
-from .. import audit, calsync
+from .. import audit, calsync, notify
 from ..db import get_db
 from ..deps import csrf_guard, ready_user, require_roles
 from ..models import iso
@@ -137,6 +137,9 @@ def apply_leave(body: LeaveIn, request: Request, user: dict = Depends(ready_user
            "approver_id": approver["_id"] if approver else None, "created_at": now, "updated_at": now}
     db.leaves.insert_one(doc)
     audit.record("leave_requested", request, actor=user, target=user, detail=f"{LEAVE_LABEL[body.type]}, {s} to {e}")
+    if approver and approver["_id"] != user["_id"]:
+        notify.send(approver["_id"], "leave_request", f"{user['name']} asked for {LEAVE_LABEL[body.type].lower()}",
+                    f"{s} to {e} · {days:g} day{'s' if days != 1 else ''}", "/leave")
     return public_leave(doc, _names(), user, True)
 
 
@@ -189,6 +192,9 @@ def decide(leave_id: str, body: DecideIn, request: Request, user: dict = Depends
     owner = db.users.find_one({"_id": lv["user_id"]})
     audit.record(f"leave_{new}", request, actor=user, target=owner, detail=f"{lv['start_date']} to {lv['end_date']}")
     lv = db.leaves.find_one({"_id": leave_id})
+    if lv["user_id"] != user["_id"]:
+        notify.send(lv["user_id"], f"leave_{new}", f"{user['name']} {'approved' if new == 'approved' else 'declined'} your {LEAVE_LABEL.get(lv['type'], 'leave').lower()}",
+                    body.note.strip() or f"{lv['start_date']} to {lv['end_date']}", "/leave")
     if new == "approved":
         calsync.push_leave(lv["user_id"], lv)
     return public_leave(db.leaves.find_one({"_id": leave_id}), _names(), user, True)

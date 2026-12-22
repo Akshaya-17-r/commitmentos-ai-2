@@ -53,7 +53,7 @@ function CalendarView({ tasks, today, selected, onSelect, onEdit }: { tasks: Tas
   }, [month]);
   const shift = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
   const dayTasks = byDay[selected] || [];
-  const undated = tasks.filter((t) => !t.due_date && t.status === "open");
+  const undated = tasks.filter((t) => !t.due_date && t.status !== "done");
 
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
@@ -73,7 +73,7 @@ function CalendarView({ tasks, today, selected, onSelect, onEdit }: { tasks: Tas
           {cells.map((d) => {
             const iso = isoDay(d);
             const list = byDay[iso] || [];
-            const open = list.filter((t) => t.status === "open");
+            const open = list.filter((t) => t.status !== "done");
             const inMonth = d.getMonth() === month.getMonth();
             return (
               <button key={iso} onClick={() => onSelect(iso)} aria-label={`${dayLabel(iso, today)}: ${open.length} open tasks`} aria-pressed={selected === iso}
@@ -114,7 +114,7 @@ function CalendarView({ tasks, today, selected, onSelect, onEdit }: { tasks: Tas
 
 function ListView({ tasks, today, onEdit }: { tasks: Task[]; today: string; onEdit: (t: Task) => void }) {
   const weekEnd = isoDay(new Date(new Date(today + "T00:00:00").getTime() + 6 * 86400000));
-  const open = tasks.filter((t) => t.status === "open");
+  const open = tasks.filter((t) => t.status !== "done");
   const groups: [string, Task[]][] = [
     ["Overdue", open.filter((t) => t.overdue)],
     ["Today", open.filter((t) => t.due_date === today)],
