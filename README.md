@@ -10,8 +10,8 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 | 4 | Excel/CSV import of holidays and leave: the AI reads the sheet, every row is checked, HR adds it to everyone's calendar | Done |
 | 5 | Delegation and follow-ups: leads assign tasks, people post updates, automatic reminders, overload warnings, notification bell | Done |
 | 6 | Meeting scheduler: free slots from everyone's Google Calendar (free/busy only), organizer approves before invites | Done |
-| 7 | Jira sync: issues into My tasks and the calendar, sprint workload on dashboards | **Done** |
-| 8 | AI assistant chat over your own data; asks before changing anything | Next |
+| 7 | Jira sync: issues into My tasks and the calendar, sprint workload on dashboards | Done |
+| 8 | AI assistant chat over your own data; asks before changing anything | **Done** |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
@@ -171,6 +171,16 @@ What happens:
 - Reassigning an issue in Jira moves the task to the new person on the next sync; issues that leave the search disappear.
 - **Sprint workload**: Team Leads and Managers see, for each active sprint, every person they lead with to do / in progress / done, story points and overdue issues. HR sees everyone. It's also on their dashboard.
 
+## AI assistant (Phase 8)
+
+The **Assistant** page answers plain questions like "what's due this week?", "who's away on Friday?", "how is my team doing?", "how's the sprint going?" or "find 30 minutes with Arjun tomorrow". It needs `GEMINI_API_KEY`.
+
+- It uses Gemini with tools that read the person's own data through the same rules as the rest of the app: their tasks, calendar, meetings, leave, holidays, the people they can see, and free/busy for meetings. Team Leads, Managers and HR also get team workload and sprint progress (counts, plus the tasks they assigned themselves).
+- It can **propose** adding a task, marking a task done, applying for leave, assigning a task (leads) or booking a meeting. Each proposal appears as a card. Nothing happens until the person presses **Confirm**, and the same checks as the normal pages apply: approvals, leave on the due date, meeting clashes. Proposals expire after 30 minutes and can only be confirmed once, by the person who asked.
+- Names are matched against people you can see; if a name fits more than one person it asks which one.
+- Text from emails, Jira and colleagues is passed to the model as data, with an instruction never to follow orders found in it. Gemini only ever *suggests* a change; the app makes it after your Confirm.
+- The chat is kept only in your browser tab. Nothing from it is stored on the server except unconfirmed proposals.
+
 ## Security in Phase 1
 
 - Passwords are hashed with Argon2; nobody, including HR, can see a password.
@@ -187,7 +197,7 @@ cd backend
 .venv/bin/python -m pytest -q          (macOS/Linux)
 ```
 
-The 42 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2–7 tests replace Google, Gemini and Jira with fake replies. None of them test a real MongoDB, Google account, Gemini key or Jira site.
+The 45 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2–8 tests replace Google, Gemini and Jira with fake replies. None of them test a real MongoDB, Google account, Gemini key or Jira site.
 
 `backend/tests/mock_server.py` starts the API on that in-memory stand-in for checking the screens. It is **for testing only**: nothing is saved, and it must not be used for real work.
 
