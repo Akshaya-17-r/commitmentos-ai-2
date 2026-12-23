@@ -313,7 +313,7 @@ function ComingNext() {
   return (
     <Card className="flex flex-wrap items-center gap-3 border-dashed px-5 py-4 text-sm text-muted">
       <Sparkles className="size-4 text-primary" />
-      <span>Coming next: import leave and holidays from an Excel file; the AI checks the dates and puts them on everyone's calendar.</span>
+      <span>Tasks from email, Google Calendar, leave and holidays are all on your Calendar page.</span>
       <ShieldCheck className="ml-auto hidden size-4 sm:block" />
     </Card>
   );
