@@ -10,6 +10,7 @@ import type { AuditEntry, Contact, Role, Sprint, Task, TaskCounts, User } from "
 import { TaskRow } from "@/components/tasks";
 import { SprintCard } from "./Jira";
 import { dayLabel, fmtDate, fmtDateTime, timeLabel } from "@/lib/utils";
+import { WeeklySummaryCard } from "@/components/Extras";
 import { Avatar, Badge, Button, Card, CardBody, CardHeader, Empty, RoleBadge, Spinner, Stat } from "@/components/ui";
 
 type Count = { name: string; count: number };
@@ -64,6 +65,7 @@ export default function DashboardPage() {
       {d.delegation && <DelegationPanel x={d.delegation} />}
       {d.sprints?.[0] && <SprintCard sp={d.sprints[0]} compact />}
       <MyTasksPanel t={d.my_tasks} assigned={d.assigned_to_me} />
+      <WeeklySummaryCard />
       {d.meetings_next.length > 0 && (
         <Card>
           <CardHeader title="Next meetings" icon={CalendarClock} action={<Link to="/meetings"><Button variant="outline" size="sm">Meetings</Button></Link>} />

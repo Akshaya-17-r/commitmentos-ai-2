@@ -300,6 +300,19 @@ People are matched by **work email** (Slack profile email = CommitmentOS email).
 
 `MS_FEATURES` (default `chat,mail,calendar`) decides what Microsoft sign-in asks for. People who connected before a feature was added see a note on **My profile** asking them to reconnect. **Check all connections** (and `check.bat`) also checks Zoom and Notion.
 
+## Extras (Phase 19)
+
+- **Your week** (Dashboard): what you finished, what's overdue and due next, hours logged and how full your plan is, all counted from your own data. **Reword with AI** only rewrites those numbers; it can't add new ones.
+- **Draft reply** (Email): the AI drafts a reply to one of your emails in the tone you pick. It's saved in the app and you copy it into Gmail or Outlook. CommitmentOS never sends mail.
+- **From meeting notes** (My tasks): paste notes, the AI lists your action items, you tick the ones to add. Nothing is saved until you choose. Without AI it picks lines that look like actions.
+- **GitHub pull request** on a task: paste the PR link in the task (only `https://github.com/owner/repo/pull/N` links are accepted). The task shows "PR #N".
+- **What if this task moved?** (Planning → Team load): pick a task you gave out and a person to see both people's load before and after. Nothing moves.
+- **Burnout risk** (Planning → Team load): flagged when someone was over capacity on most of the last 14 tracked days, or their open work is 125% of their time now.
+- **Voice input**: the microphone button in Add task (Chrome and Edge).
+- **Menu language**: English, हिन्दी or தமிழ் from the account menu. Only menus are translated for now.
+- **Checks on GitHub**: every pull request runs the backend tests and the website build (`.github/workflows/ci.yml`). It uses no keys.
+- Fix: Outlook mail no longer breaks the Email page, and opens in Outlook.
+
 ## On your phone (Phase 18)
 
 The app works on phone screens: a tab bar at the bottom (Home, Tasks, Time, Calendar, or Approvals for Team Leads, Managers and HR, and More for every other page), timesheets one day at a time with big number boxes, an **Approvals** page with leave and timesheets together, and a notice when you're offline.

@@ -51,6 +51,7 @@ LABELS = {
     "signed_out_everywhere": "Signed someone out everywhere",
     "data_exported": "Downloaded their data",
     "person_data_erased": "Removed a former employee's personal data",
+    "reply_drafted": "Drafted an email reply (not sent)",
     "timesheet_approved": "Approved a timesheet",
     "timesheet_rejected": "Sent a timesheet back",
     "timesheet_reopened": "Reopened a timesheet",

@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { get, patch, post, put } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn, fmtDate } from "@/lib/utils";
+import { BurnoutBadge, WhatIfCard } from "@/components/Extras";
 import { Avatar, Badge, Button, Card, CardBody, CardHeader, Dialog, DialogContent, Empty, ErrorText, Field, Input, PageHeader, Spinner } from "@/components/ui";
 
 interface Block { task_id: string; title: string; start: string; end: string; at_risk: boolean }
@@ -15,7 +16,8 @@ interface MyPlan {
   blocks: Block[]; at_risk: { id: string; title: string; due_date: string | null; short_h: number }[];
   tasks: { id: string; title: string; hours: number; estimated: boolean; due_date: string | null; source: string }[];
 }
-interface Person { id: string; name: string; designation: string | null; cap_h: number; open_h: number; meeting_h: number; leave_h: number; load: number | null; A: number; C: number; P: number; on_time: number; done: number; overloaded: boolean; skills: Record<string, number> }
+interface Person { id: string; name: string; designation: string | null; cap_h: number; open_h: number; meeting_h: number; leave_h: number; load: number | null; A: number; C: number; P: number; on_time: number; done: number; overloaded: boolean; skills: Record<string, number>; burnout?: { flag: boolean; reason: string | null } | null;
+}
 interface Team { window: { start: string; end: string; workdays: number; hours_per_day: number }; weights: Record<string, number>; items: Person[];
   measures: { finished_90d: number; miss_rate: number | null; mean_lateness_days: number | null; overload_share: number | null; load_cv: number | null } }
 interface Ranked { id: string; name: string; designation: string | null; score: number; K: number; A: number; C: number; P: number; load: number | null; why: string; fits: boolean; away_on_due: boolean }
@@ -153,7 +155,7 @@ function TeamTab() {
             <thead className="text-left text-xs text-muted"><tr className="border-b"><th className="px-5 py-2 font-medium">Person</th><th className="px-3 py-2 font-medium">Load</th><th className="px-3 py-2 text-right font-medium">Capacity</th><th className="px-3 py-2 text-right font-medium">Open work</th><th className="px-3 py-2 text-right font-medium">Meetings</th><th className="px-3 py-2 text-right font-medium">Leave</th><th className="px-3 py-2 text-right font-medium" title="(on time + 4) ÷ (done + 5)">On-time record</th><th className="px-3 py-2 font-medium">Skills</th></tr></thead>
             <tbody className="divide-y">{t.items.map((p) => (
               <tr key={p.id}>
-                <td className="px-5 py-2.5"><div className="flex items-center gap-2"><Avatar name={p.name} className="size-7" /><div><div className="font-medium">{p.name}</div><div className="text-xs text-muted">{p.designation}</div></div></div></td>
+                <td className="px-5 py-2.5"><div className="flex items-center gap-2"><Avatar name={p.name} className="size-7" /><div><div className="flex items-center gap-2 font-medium">{p.name}<BurnoutBadge b={p.burnout} /></div><div className="text-xs text-muted">{p.burnout?.flag ? p.burnout.reason : p.designation}</div></div></div></td>
                 <td className="px-3"><LoadBar load={p.load} /></td>
                 <td className="px-3 text-right tabular-nums">{h(p.cap_h)}</td><td className="px-3 text-right tabular-nums">{h(p.open_h)}</td>
                 <td className="px-3 text-right tabular-nums">{h(p.meeting_h)}</td><td className="px-3 text-right tabular-nums">{p.leave_h ? h(p.leave_h) : "—"}</td>
@@ -164,6 +166,7 @@ function TeamTab() {
           </table></div>
         ) : <Empty icon={Users} title="No one in your team yet" />}
       </Card>
+      {t.items.length > 1 && <WhatIfCard people={t.items.map((p) => ({ id: p.id, name: p.name }))} />}
       {editing && <SkillsDialog p={editing} onClose={() => setEditing(null)} />}
     </div>
   );

@@ -254,7 +254,7 @@ def sync_mail(user: dict, acct: dict, tok: str) -> int:
     me = (acct.get("email") or "").lower()
     data = graph_get(tok, "/me/mailFolders/inbox/messages", {
         "$filter": f"receivedDateTime ge {since.strftime('%Y-%m-%dT%H:%M:%SZ')}", "$orderby": "receivedDateTime desc", "$top": "25",
-        "$select": "id,conversationId,subject,from,toRecipients,ccRecipients,receivedDateTime,bodyPreview,body,internetMessageHeaders,isDraft"},
+        "$select": "id,conversationId,subject,from,toRecipients,ccRecipients,receivedDateTime,bodyPreview,body,internetMessageHeaders,isDraft,webLink"},
         prefer='outlook.body-content-type="text"')
     new = 0
     for m in data.get("value", []):
@@ -270,6 +270,7 @@ def sync_mail(user: dict, acct: dict, tok: str) -> int:
             "subject": (m.get("subject") or "(no subject)")[:300], "from_name": frm.get("name") or frm.get("address") or "",
             "from_email": (frm.get("address") or "").lower(), "to": addrs("toRecipients"), "cc": addrs("ccRecipients"),
             "received_at": _dt(m["receivedDateTime"]), "snippet": (m.get("bodyPreview") or "")[:400], "labels": [],
+            "web_link": m.get("webLink") if str(m.get("webLink") or "").startswith("https://") else None,
             "body": ((m.get("body") or {}).get("content") or "")[:8000],
             "bulk": "list-unsubscribe" in heads or heads.get("precedence", "").lower() in ("bulk", "list", "junk"),
             "status": "pending", "ai_attempts": 0, "fetched_at": started})

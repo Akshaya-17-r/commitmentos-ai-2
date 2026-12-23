@@ -47,6 +47,10 @@ def team(days: int = Query(default=10, ge=1, le=60), user: dict = Depends(leader
              "load": _num(s["load"]), "A": round(s["A"], 2), "C": round(s["C"], 2), "P": round(s["P"], 2),
              "on_time": s["on_time"], "done": s["done"], "overloaded": s["load"] > 1,
              "skills": s["user"].get("skills") or {}} for uid, s in st.items()]
+    from .extras import burnout  # Phase 19
+    flags = burnout(list(st), {uid: s["load"] for uid, s in st.items() if math.isfinite(s["load"])})
+    for r in rows:
+        r["burnout"] = flags.get(r["id"])
     rows.sort(key=lambda r: -(r["load"] if r["load"] is not None else 99))
     return {"window": {"start": start.isoformat(), "end": end.isoformat(), "workdays": next(iter(st.values()))["workdays"] if st else 0,
                        "hours_per_day": planning.hours_per_day()},

@@ -6,6 +6,7 @@ import { get } from "@/lib/api";
 import type { Task } from "@/lib/types";
 import { cn, dayLabel, isoDay, timeLabel } from "@/lib/utils";
 import { Button, Card, CardHeader, Empty, PageHeader, Spinner } from "@/components/ui";
+import { MeetingNotesButton } from "@/components/Extras";
 import { PRIORITY_DOT, TaskDialog, TaskRow } from "@/components/tasks";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -25,11 +26,12 @@ export default function TasksPage() {
   return (
     <div>
       <PageHeader title="My tasks" description="Everything you need to do: from your work email, your lead, Jira, and what you add yourself."
-        action={<div className="flex gap-2">
+        action={<div className="flex flex-wrap gap-2">
           <div className="flex rounded-lg border bg-surface p-0.5" role="tablist" aria-label="View">
             <button role="tab" aria-selected={view === "calendar"} onClick={() => setV("calendar")} className={cn("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm", view === "calendar" ? "bg-primary-soft font-medium text-primary" : "text-muted")}><CalendarDays className="size-4" />Calendar</button>
             <button role="tab" aria-selected={view === "list"} onClick={() => setV("list")} className={cn("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm", view === "list" ? "bg-primary-soft font-medium text-primary" : "text-muted")}><ListChecks className="size-4" />List</button>
           </div>
+          <MeetingNotesButton />
           <Button onClick={() => setEditing("new")}><Plus />Add task</Button>
         </div>} />
       {q.isLoading ? <Spinner /> : q.error ? <Card className="p-5 text-sm text-danger">{(q.error as Error).message}</Card> :

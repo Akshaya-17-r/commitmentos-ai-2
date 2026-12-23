@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import chatops, db, followups, jira, mailsync, slack, teams
 from .config import get_settings
-from .routers import assistant, auth, calendar, chat, dashboard, delegation, gmail, imports, integrations, jira_routes, leave, meetings, planning, privacy, projects, reports, tasks, timesheets, users
+from .routers import assistant, auth, calendar, chat, dashboard, delegation, extras, gmail, imports, integrations, jira_routes, leave, meetings, planning, privacy, projects, reports, tasks, timesheets, users
 
 log = logging.getLogger("commitmentos")
 
@@ -40,7 +40,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     s = get_settings()
-    app = FastAPI(title=f"{s.app_name} API", version="3.17.0", lifespan=lifespan)
+    app = FastAPI(title=f"{s.app_name} API", version="3.19.0", lifespan=lifespan)
     @app.middleware("http")
     async def security_headers(request, call_next):  # Phase 17
         resp = await call_next(request)
@@ -76,6 +76,7 @@ def create_app() -> FastAPI:
     app.include_router(timesheets.router)
     app.include_router(reports.router)
     app.include_router(privacy.router)
+    app.include_router(extras.router)
 
     @app.get("/api/health")
     def health() -> dict:

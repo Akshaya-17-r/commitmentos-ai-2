@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
 import { BarChart3, Bell, Clock, FolderKanban, Gauge, Plug, Sparkles, CalendarCheck, CalendarClock, CalendarDays, ClipboardList, KanbanSquare, FileSpreadsheet, History, LayoutDashboard, Mail, PartyPopper, TreePalm, LogOut, Inbox, Menu, Moon, MoreHorizontal, Download, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { LANGS, useLang, type Lang } from "@/lib/i18n";
 import type { Role } from "@/lib/types";
 import { cn, fmtDateTime } from "@/lib/utils";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -144,6 +145,7 @@ export default function AppShell() {
   const nav = useNavigate();
   const loc = useLocation();
   const install = useInstall();
+  const { lang, setLang, tr } = useLang();
   const online = useOnline();
   const approver = !!user && user.role !== "employee";
   const waiting = useApprovalCount(approver);
@@ -166,11 +168,11 @@ export default function AppShell() {
         {NAV[user.role].map((it) => (
           <NavLink key={it.to} to={it.to} end={it.end}
             className={({ isActive }) => cn("flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors", isActive ? "bg-primary-soft font-medium text-primary" : "text-fg/80 hover:bg-surface-2")}>
-            <it.icon className="size-4" />{it.label}
+            <it.icon className="size-4" />{tr(it.label)}
           </NavLink>
         ))}
       </nav>
-      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 18 · Mobile</div>
+      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 19 · Extras</div>
     </aside>
   );
 
@@ -199,9 +201,13 @@ export default function AppShell() {
                 <Dropdown.Content align="end" sideOffset={6} className="z-50 min-w-56 rounded-lg border bg-surface p-1 shadow-lg">
                   <div className="px-2 py-1.5"><div className="text-sm font-medium">{user.name}</div><div className="text-xs text-muted">{user.email}</div></div>
                   <Dropdown.Separator className="my-1 h-px bg-border" />
-                  <Dropdown.Item onSelect={() => nav("/profile")} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-surface-2"><UserRound className="size-4" />My profile</Dropdown.Item>
-                  {install && <Dropdown.Item onSelect={install} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-surface-2"><Download className="size-4" />Install app</Dropdown.Item>}
-                  <Dropdown.Item onSelect={async () => { await logout(); nav("/login"); }} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-danger outline-none data-[highlighted]:bg-surface-2"><LogOut className="size-4" />Sign out</Dropdown.Item>
+                  <Dropdown.Item onSelect={() => nav("/profile")} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-surface-2"><UserRound className="size-4" />{tr("My profile")}</Dropdown.Item>
+                  {install && <Dropdown.Item onSelect={install} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-[highlighted]:bg-surface-2"><Download className="size-4" />{tr("Install app")}</Dropdown.Item>}
+                  <div className="px-2 pb-1 pt-1.5 text-xs text-muted">{tr("Language")}</div>
+                  <div className="flex gap-1 px-2 pb-1.5" role="group" aria-label="Language">{LANGS.map(([k, name]) => (
+                    <button key={k} lang={k} onClick={() => setLang(k as Lang)} aria-pressed={lang === k} className={cn("rounded-md border px-2 py-1 text-xs", lang === k ? "border-primary bg-primary-soft font-medium text-primary" : "hover:bg-surface-2")}>{name}</button>))}</div>
+                  <Dropdown.Separator className="my-1 h-px bg-border" />
+                  <Dropdown.Item onSelect={async () => { await logout(); nav("/login"); }} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm text-danger outline-none data-[highlighted]:bg-surface-2"><LogOut className="size-4" />{tr("Sign out")}</Dropdown.Item>
                 </Dropdown.Content>
               </Dropdown.Portal>
             </Dropdown.Root>
@@ -213,13 +219,13 @@ export default function AppShell() {
           {tabs.map((it) => (
             <NavLink key={it.to} to={it.to} end={it.end} aria-label={it.to === "/approvals" && waiting ? `Approvals, ${waiting} waiting` : undefined}
               className={({ isActive }) => cn("relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px]", isActive ? "font-medium text-primary" : "text-muted")}>
-              <it.icon className="size-5" />{it.label}
+              <it.icon className="size-5" />{tr(it.label)}
               {it.to === "/approvals" && waiting > 0 && <span className="absolute left-1/2 top-1.5 ml-1.5 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-white">{waiting > 9 ? "9+" : waiting}</span>}
             </NavLink>
           ))}
           <button onClick={() => setOpen(true)} aria-label="More pages" aria-expanded={open}
             className={cn("flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px]", !inTabs ? "font-medium text-primary" : "text-muted")}>
-            <MoreHorizontal className="size-5" />More
+            <MoreHorizontal className="size-5" />{tr("More")}
           </button>
         </nav>
       </div>

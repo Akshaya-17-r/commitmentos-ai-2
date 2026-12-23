@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { api, get, patch, post } from "@/lib/api";
 import type { GmailStatus, Priority, Task, TaskKind } from "@/lib/types";
 import { cn, dayLabel, timeLabel } from "@/lib/utils";
+import { PrBadge, PrLinkField, VoiceButton } from "./Extras";
 import { Badge, Button, Dialog, DialogContent, ErrorText, Field, Input, Select, type Tone } from "./ui";
 
 export const KIND_LABEL: Record<TaskKind, string> = { task: "Task", meeting: "Meeting", deadline: "Deadline", follow_up: "Follow up", review: "Review", leave: "Leave" };
@@ -77,6 +78,7 @@ export function TaskRow({ t, today, onEdit, compact, googleOn }: { t: Task; toda
             return c.link ? <a href={c.link} target="_blank" rel="noreferrer" className="text-primary hover:underline">{label}</a> : <span>{label}</span>;
           })()}
           {t.source === "automation" && <span>From {(t as Task & { automation?: string }).automation || "an automation"}</span>}
+          <PrBadge pr={t.github_pr} />
           {fromJira && t.jira_url && <a href={t.jira_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded bg-info-soft px-1.5 py-0.5 font-medium text-info hover:underline">Jira · {t.jira_status}<ExternalLink className="size-3" /></a>}
           {t.status === "in_progress" && !fromJira && <Badge tone="info">In progress</Badge>}
           {t.status === "blocked" && <Badge tone="danger">Blocked</Badge>}
@@ -128,7 +130,8 @@ export function TaskDialog({ task, defaultDate, onClose }: { task: Task | null; 
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent title={task ? "Edit task" : "Add task"} description={task?.email_subject ? `Found in the email "${task.email_subject}"` : undefined}>
         <form onSubmit={submit} className="space-y-4" noValidate>
-          <Field label="Title"><Input value={f.title} onChange={set("title")} maxLength={120} autoFocus /></Field>
+          <div className="flex items-end gap-2"><Field label="Title" className="flex-1"><Input value={f.title} onChange={set("title")} maxLength={120} autoFocus /></Field>
+            <VoiceButton onText={(said) => setF((x) => ({ ...x, title: ((x.title ? x.title + " " : "") + said).slice(0, 120) }))} /></div>
           <Field label="Details (optional)"><Input value={f.details} onChange={set("details")} maxLength={500} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Due date (optional)"><Input type="date" value={f.due_date} onChange={set("due_date")} /></Field>
@@ -136,6 +139,7 @@ export function TaskDialog({ task, defaultDate, onClose }: { task: Task | null; 
             <Field label="Type"><Select value={f.kind} onChange={set("kind")}>{Object.entries(KIND_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
             <Field label="Priority"><Select value={f.priority} onChange={set("priority")}><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></Select></Field>
           </div>
+          {task && <PrLinkField task={task} onSaved={refresh} />}
           <ErrorText>{error}</ErrorText>
           <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={save.isPending}>{task ? "Save" : "Add task"}</Button></div>
         </form>
