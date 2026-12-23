@@ -44,7 +44,11 @@ def check_config() -> dict:
         problems.append("TOKEN_ENCRYPTION_KEY is missing or not a valid key")
     if problems:
         return _r("Settings", "fail", "; ".join(problems) + ".", "Run setup.bat again: it creates both keys in backend\\.env without touching the rest.")
-    return _r("Settings", "ok", f"Secrets are set. Time zone {s.timezone}, working hours {s.work_start}–{s.work_end}.")
+    roles = {r.strip() for r in s.require_2fa_roles.split(",") if r.strip()}
+    if "hr" not in roles:
+        return _r("Settings", "warn", f"Secrets are set. Two-step sign-in isn't required for HR, who can reset passwords and see everyone.",
+                  "Each HR person turns it on under My profile, then set REQUIRE_2FA_ROLES=hr in backend\\.env.")
+    return _r("Settings", "ok", f"Secrets are set; two-step sign-in is required for: {', '.join(sorted(roles))}. Time zone {s.timezone}.")
 
 
 def check_mongo() -> dict:

@@ -99,6 +99,8 @@ def public_user(u: dict, names: dict[str, str] | None = None, full: bool = False
     if full:
         out.update({
             "must_change_password": u.get("must_change_password", False),
+            "twofa_enabled": bool((u.get("twofa") or {}).get("enabled")),
+            "erased": bool(u.get("erased_at")),
             "last_login_at": iso(u.get("last_login_at")),
             "locked": bool(u.get("locked_until")) and u["locked_until"] > datetime.now(u["locked_until"].tzinfo),
             "created_at": iso(u.get("created_at")),

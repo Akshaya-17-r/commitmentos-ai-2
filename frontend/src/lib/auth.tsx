@@ -8,7 +8,7 @@ interface AuthState {
   loading: boolean;
   needsSetup: boolean;
   setUser: (u: User | null) => void;
-  login: (identifier: string, password: string) => Promise<User>;
+  login: (identifier: string, password: string) => Promise<User | { needs_2fa: true }>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -40,9 +40,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [qc]);
 
   const login = async (identifier: string, password: string) => {
-    const u = await post<User>("/auth/login", { identifier, password });
+    const u = await post<User | { needs_2fa: true }>("/auth/login", { identifier, password });
     qc.clear();
-    setUser(u);
+    if (!("needs_2fa" in u)) setUser(u);
     return u;
   };
   const logout = async () => {

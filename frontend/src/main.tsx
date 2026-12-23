@@ -8,7 +8,7 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import AppShell from "@/components/AppShell";
 import { Spinner } from "@/components/ui";
-import { ForcedChangePage, LoginPage, SetupPage } from "@/pages/Auth";
+import { ForcedChangePage, ForcedTwoFactorPage, LoginPage, SetupPage } from "@/pages/Auth";
 import DashboardPage from "@/pages/Dashboard";
 import EmployeesPage from "@/pages/Employees";
 import { ActivityPage, ProfilePage, TeamPage } from "@/pages/Other";
@@ -37,6 +37,7 @@ function Protected({ children, roles }: { children: ReactNode; roles?: Role[] })
   if (loading) return <Spinner />;
   if (!user) return <Navigate to="/login" replace />;
   if (user.must_change_password) return <Navigate to="/change-password" replace />;
+  if (user.must_setup_2fa) return <Navigate to="/setup-2fa" replace />;
   if (roles && !roles.includes(user.role)) return <Navigate to="/" replace />;
   return <>{children}</>;
 }
@@ -55,6 +56,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/login" element={<Public><LoginPage /></Public>} />
             <Route path="/setup" element={<Public><SetupPage /></Public>} />
             <Route path="/change-password" element={<Public><ForcedChangePage /></Public>} />
+            <Route path="/setup-2fa" element={<Public><ForcedTwoFactorPage /></Public>} />
             <Route element={<Protected><AppShell /></Protected>}>
               <Route index element={<DashboardPage />} />
               <Route path="team" element={<Protected roles={["employee", "team_lead", "manager"]}><TeamPage /></Protected>} />

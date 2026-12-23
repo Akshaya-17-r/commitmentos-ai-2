@@ -160,8 +160,39 @@ def reset_password(user_id: str, request: Request, actor: dict = Depends(hr_only
     db.users.update_one({"_id": user_id}, {"$set": {
         "password_hash": hash_password(temp), "must_change_password": True, "failed_logins": 0, "locked_until": None,
         "token_version": user.get("token_version", 0) + 1, "updated_at": datetime.now(timezone.utc)}})
+    from .. import sessions
+    sessions.revoke_all(user_id)
     audit.record("password_reset", request, actor=actor, target=user)
     return {"temporary_password": temp}
+
+
+@router.post("/users/{user_id}/reset-2fa")
+def reset_2fa(user_id: str, request: Request, actor: dict = Depends(hr_only)) -> dict:
+    """For a lost phone: turns two-step sign-in off and signs the person out everywhere. They set it up again."""
+    db = get_db()
+    user = db.users.find_one({"_id": user_id})
+    if not user:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Employee not found.")
+    if user_id == actor["_id"]:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Another HR person has to reset your own two-step sign-in.")
+    from .. import sessions
+    db.users.update_one({"_id": user_id}, {"$unset": {"twofa": "", "twofa_pending": ""}, "$inc": {"token_version": 1}})
+    sessions.revoke_all(user_id)
+    audit.record("twofa_reset", request, actor=actor, target=user)
+    return {"ok": True}
+
+
+@router.post("/users/{user_id}/sign-out-everywhere")
+def sign_out_everywhere(user_id: str, request: Request, actor: dict = Depends(hr_only)) -> dict:
+    db = get_db()
+    user = db.users.find_one({"_id": user_id})
+    if not user:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Employee not found.")
+    from .. import sessions
+    db.users.update_one({"_id": user_id}, {"$inc": {"token_version": 1}})
+    n = sessions.revoke_all(user_id)
+    audit.record("signed_out_everywhere", request, actor=actor, target=user, detail=f"{n} session(s)")
+    return {"ended": n}
 
 
 @router.post("/users/{user_id}/status")
@@ -180,6 +211,8 @@ def set_status(user_id: str, body: StatusIn, request: Request, actor: dict = Dep
     update = {"active": body.active, "updated_at": datetime.now(timezone.utc)}
     if not body.active:
         update["token_version"] = user.get("token_version", 0) + 1  # signs them out everywhere
+        from .. import sessions
+        sessions.revoke_all(user_id)
     db.users.update_one({"_id": user_id}, {"$set": update})
     audit.record("user_activated" if body.active else "user_deactivated", request, actor=actor, target=user)
     return public_user(db.users.find_one({"_id": user_id}), _names(db), full=True)
