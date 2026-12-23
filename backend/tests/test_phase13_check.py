@@ -41,7 +41,7 @@ def test_check_reports_and_never_leaks_secrets(client, org, monkeypatch, tmp_pat
     as_(client, "hr001", "Strong123")
     rep = post(client, "/api/integrations/check", {}).json()
     by = {c["name"]: c for c in rep["checks"]}
-    assert by["Settings"]["state"] == "ok" and by["Database"]["state"] == "ok"
+    assert by["Settings"]["state"] == "warn" and "REQUIRE_2FA_ROLES" in by["Settings"]["fix"] and by["Database"]["state"] == "ok"
     assert by["AI · Gemini"]["state"] == "ok"
     assert by["Jira"]["state"] == "fail" and "API token" in by["Jira"]["detail"]
     assert by["Slack · bot"]["state"] == "ok" and by["Slack · /commitment and buttons"]["state"] == "warn"

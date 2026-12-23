@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     max_failed_logins: int = 5
     lockout_minutes: int = 15
+    # Phase 17: per-network limit on wrong sign-ins (on top of the per-account lockout above)
+    ip_max_failures: int = 20
+    ip_window_minutes: int = 15
+    # Roles that must use two-step sign-in (authenticator app), e.g. "hr" or "hr,manager". Empty = optional for everyone.
+    require_2fa_roles: str = ""
 
     # Phase 2: Gmail and AI. Leave empty to run without them; the app shows how to set them up.
     # Google Cloud OAuth client (type "Web application"); its redirect URI must be google_redirect_uri.

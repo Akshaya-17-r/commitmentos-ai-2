@@ -300,6 +300,17 @@ People are matched by **work email** (Slack profile email = CommitmentOS email).
 
 `MS_FEATURES` (default `chat,mail,calendar`) decides what Microsoft sign-in asks for. People who connected before a feature was added see a note on **My profile** asking them to reconnect. **Check all connections** (and `check.bat`) also checks Zoom and Notion.
 
+## Security hardening (Phase 17)
+
+- **Two-step sign-in.** On **My profile → Two-step sign-in**, scan the QR code with any authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…) and type the 6-digit code. You get 8 one-time recovery codes; save them. After that, signing in asks for the code from your phone.
+- **Required for some roles.** Set `REQUIRE_2FA_ROLES=hr` (or `hr,manager`) in `backend/.env`. People in those roles are taken to a setup page after signing in and can't use the app until it's on. They can't turn it off.
+- **Lost phone.** Use a recovery code. If those are gone too, HR uses **Reset two-step sign-in** on Employees (after checking it's really them).
+- **Where you're signed in.** My profile lists every device with its last activity. Sign out one, or all others. HR can **Sign out everywhere** for anyone.
+- **Too many failures from one network.** After `IP_MAX_FAILURES` (default 20) failed sign-ins in `IP_WINDOW_MINUTES` (15) from one address, sign-in is paused for that address.
+- **Your data.** My profile → **Download my data** gives a zip of everything the app holds about you (no passwords, keys or tokens).
+- **Former employees.** After deactivating someone, HR can **Remove personal data**: their connected accounts, mail, chat and calendar copies, notifications and the tasks made from them are deleted, and their name and email are replaced. Timesheets and approvals stay, anonymously. Type their employee ID to confirm; it can't be undone.
+- The server sends security headers (no framing, no sniffing, no caching of API answers).
+
 ## Security in Phase 1
 
 - Passwords are hashed with Argon2; nobody, including HR, can see a password.

@@ -46,11 +46,72 @@ def temporary_password() -> str:
             return pw
 
 
-def create_session_token(user_id: str, role: str, token_version: int) -> str:
+def create_session_token(user_id: str, role: str, token_version: int, sid: str | None = None) -> str:
     s = get_settings()
     now = datetime.now(timezone.utc)
-    payload = {"sub": user_id, "role": role, "ver": token_version, "iat": now, "exp": now + timedelta(hours=s.session_hours)}
+    payload = {"sub": user_id, "role": role, "ver": token_version, "iat": now, "exp": now + timedelta(hours=s.session_hours), "sid": sid, "use": "session"}
     return jwt.encode(payload, s.jwt_secret, algorithm=ALGORITHM)
+
+
+# ---------------------------------------------------------------- Phase 17: two-step sign-in (TOTP, RFC 6238)
+
+TWOFA_COOKIE = "cos_2fa"
+TOTP_STEP = 30
+
+
+def new_totp_secret() -> str:
+    import base64
+    import secrets
+    return base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+
+
+def totp_at(secret: str, step: int, digits: int = 6) -> str:
+    """The code an authenticator app shows for a 30-second step (HMAC-SHA1, as Google/Microsoft Authenticator use)."""
+    import base64
+    import hashlib
+    import hmac
+    import struct
+    key = base64.b32decode(secret + "=" * (-len(secret) % 8), casefold=True)
+    mac = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+    off = mac[-1] & 0x0F
+    code = (struct.unpack(">I", mac[off:off + 4])[0] & 0x7FFFFFFF) % (10 ** digits)
+    return str(code).zfill(digits)
+
+
+def totp_check(secret: str, code: str, last_step: int | None = None, at: float | None = None) -> int | None:
+    """Accepts the current code or the one before/after (clock drift). Returns the matched step, and never the
+    same step twice (a code can't be replayed). None if wrong."""
+    import hmac
+    import time as _time
+    code = "".join(ch for ch in code if ch.isdigit())
+    if len(code) != 6:
+        return None
+    now = int((at if at is not None else _time.time()) // TOTP_STEP)
+    for step in (now, now - 1, now + 1):
+        if last_step is not None and step <= last_step:
+            continue
+        if hmac.compare_digest(totp_at(secret, step), code):
+            return step
+    return None
+
+
+def otpauth_uri(secret: str, account: str, issuer: str = "CommitmentOS") -> str:
+    from urllib.parse import quote
+    return f"otpauth://totp/{quote(issuer)}:{quote(account)}?secret={secret}&issuer={quote(issuer)}&algorithm=SHA1&digits=6&period={TOTP_STEP}"
+
+
+def recovery_codes(n: int = 8) -> list[str]:
+    import secrets
+    alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
+    return ["-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(2)) for _ in range(n)]
+
+
+def create_challenge_token(user_id: str, token_version: int, jti: str) -> str:
+    """Short proof that the password was right, while the second step is pending (5 minutes)."""
+    s = get_settings()
+    now = datetime.now(timezone.utc)
+    return jwt.encode({"sub": user_id, "ver": token_version, "jti": jti, "use": "2fa", "iat": now, "exp": now + timedelta(minutes=5)},
+                      s.jwt_secret, algorithm=ALGORITHM)
 
 
 def decode_session_token(token: str) -> dict | None:

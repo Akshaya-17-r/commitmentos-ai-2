@@ -4,6 +4,7 @@ import { Eye, EyeOff, KeyRound, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { get, post } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { TwoFactorSetup, TwoFactorStep } from "@/components/Security";
 import type { User } from "@/lib/types";
 import { Button, Card, ErrorText, Field, Input } from "@/components/ui";
 
@@ -63,7 +64,8 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  if (user) return <Navigate to="/" replace />;
+  const [step2, setStep2] = useState(false);
+  if (user) return <Navigate to={user.must_change_password ? "/change-password" : user.must_setup_2fa ? "/setup-2fa" : "/"} replace />;
   if (needsSetup) return <Navigate to="/setup" replace />;
 
   const submit = async (e: FormEvent) => {
@@ -71,11 +73,17 @@ export function LoginPage() {
     setError(""); setBusy(true);
     try {
       const u = await login(identifier.trim(), password);
-      nav(u.must_change_password ? "/change-password" : "/", { replace: true });
+      if ("needs_2fa" in u) { setStep2(true); setPassword(""); return; }
+      nav(u.must_change_password ? "/change-password" : u.must_setup_2fa ? "/setup-2fa" : "/", { replace: true });
     } catch (err) {
       setError((err as Error).message);
     } finally { setBusy(false); }
   };
+  if (step2) return (
+    <AuthFrame title="Two-step sign-in" subtitle="Open your authenticator app and type the code for CommitmentOS.">
+      <TwoFactorStep onBack={() => setStep2(false)} />
+    </AuthFrame>
+  );
 
   return (
     <AuthFrame title="Sign in" subtitle="Use your employee ID, work email or phone number.">
@@ -175,6 +183,20 @@ export function ChangePasswordForm({ onDone, forced }: { onDone?: () => void; fo
   );
 }
 
+export function ForcedTwoFactorPage() {
+  const { user, logout, refresh } = useAuth();
+  const nav = useNavigate();
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.must_change_password) return <Navigate to="/change-password" replace />;
+  if (!user.must_setup_2fa) return <Navigate to="/" replace />;
+  return (
+    <AuthFrame title="Protect your account" subtitle={`Your role (${user.role_label}) must use two-step sign-in. It takes about a minute.`}>
+      <TwoFactorSetup onDone={async () => { await refresh(); nav("/", { replace: true }); }} />
+      <button onClick={logout} className="mt-4 w-full text-center text-xs text-muted hover:text-fg">Sign out instead</button>
+    </AuthFrame>
+  );
+}
+
 export function ForcedChangePage() {
   const { user, logout } = useAuth();
   const nav = useNavigate();
@@ -182,7 +204,7 @@ export function ForcedChangePage() {
   if (!user.must_change_password) return <Navigate to="/" replace />;
   return (
     <AuthFrame title={`Welcome, ${user.name.split(" ")[0]}`} subtitle="HR gave you a temporary password. Choose your own before you continue.">
-      <ChangePasswordForm forced onDone={() => nav("/", { replace: true })} />
+      <ChangePasswordForm forced onDone={() => nav(user.must_setup_2fa ? "/setup-2fa" : "/", { replace: true })} />
       <button onClick={logout} className="mt-4 w-full text-center text-xs text-muted hover:text-fg">Sign out instead</button>
     </AuthFrame>
   );

@@ -17,6 +17,10 @@ export interface User {
   manager_name?: string | null;
   joined_on?: string | null;
   must_change_password?: boolean;
+  must_setup_2fa?: boolean;
+  twofa?: { enabled: boolean; required: boolean };
+  twofa_enabled?: boolean;
+  erased?: boolean;
   last_login_at?: string | null;
   locked?: boolean;
   created_at?: string | null;

@@ -1,3 +1,4 @@
+import { SecurityCards } from "@/components/Security";
 import ChatSettings from "@/components/ChatSettings";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -88,6 +89,7 @@ export function ProfilePage() {
           <CardBody><ChangePasswordForm /></CardBody>
         </Card>
         <ChatSettings />
+        <SecurityCards />
       </div>
     </div>
   );

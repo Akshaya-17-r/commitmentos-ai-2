@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import chatops, db, followups, jira, mailsync, slack, teams
 from .config import get_settings
-from .routers import assistant, auth, calendar, chat, dashboard, delegation, gmail, imports, integrations, jira_routes, leave, meetings, planning, projects, reports, tasks, timesheets, users
+from .routers import assistant, auth, calendar, chat, dashboard, delegation, gmail, imports, integrations, jira_routes, leave, meetings, planning, privacy, projects, reports, tasks, timesheets, users
 
 log = logging.getLogger("commitmentos")
 
@@ -40,7 +40,21 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     s = get_settings()
-    app = FastAPI(title=f"{s.app_name} API", version="3.16.0", lifespan=lifespan)
+    app = FastAPI(title=f"{s.app_name} API", version="3.17.0", lifespan=lifespan)
+    @app.middleware("http")
+    async def security_headers(request, call_next):  # Phase 17
+        resp = await call_next(request)
+        h = resp.headers
+        h.setdefault("X-Content-Type-Options", "nosniff")
+        h.setdefault("X-Frame-Options", "DENY")
+        h.setdefault("Referrer-Policy", "same-origin")
+        h.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        h.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+        if request.url.path.startswith("/api/"):
+            h.setdefault("Cache-Control", "no-store")  # personal data never sits in a shared cache
+            h.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
+        return resp
+
     app.add_middleware(CORSMiddleware, allow_origins=[s.frontend_origin], allow_credentials=True,
                        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Requested-With", "X-CommitmentOS-Key"])
     app.include_router(auth.router)
@@ -61,6 +75,7 @@ def create_app() -> FastAPI:
     app.include_router(chat.router)
     app.include_router(timesheets.router)
     app.include_router(reports.router)
+    app.include_router(privacy.router)
 
     @app.get("/api/health")
     def health() -> dict:

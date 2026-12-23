@@ -76,6 +76,11 @@ def ensure_indexes(db: Database) -> None:
     db.timesheets.create_index([("user_id", ASCENDING), ("week", ASCENDING)])
     db.timesheets.create_index([("status", ASCENDING), ("week", ASCENDING)])
     db.load_snapshots.create_index([("date", ASCENDING)])
+    db.sessions.create_index([("user_id", ASCENDING), ("revoked_at", ASCENDING)])
+    db.sessions.create_index([("expires_at", ASCENDING)], expireAfterSeconds=7 * 86400)  # old sessions are cleaned up a week after expiry
+    db.login_failures.create_index([("ip", ASCENDING), ("at", ASCENDING)])
+    db.login_failures.create_index([("at", ASCENDING)], expireAfterSeconds=3600)
+    db.twofa_challenges.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
     db.load_snapshots.create_index([("user_id", ASCENDING), ("date", ASCENDING)])
     db.chat_messages.create_index([("user_id", ASCENDING), ("at", ASCENDING)])
     # Phase 8
