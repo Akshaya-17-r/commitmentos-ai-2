@@ -75,6 +75,8 @@ def ensure_indexes(db: Database) -> None:
     db.time_entries.create_index([("project_id", ASCENDING)])
     db.timesheets.create_index([("user_id", ASCENDING), ("week", ASCENDING)])
     db.timesheets.create_index([("status", ASCENDING), ("week", ASCENDING)])
+    db.load_snapshots.create_index([("date", ASCENDING)])
+    db.load_snapshots.create_index([("user_id", ASCENDING), ("date", ASCENDING)])
     db.chat_messages.create_index([("user_id", ASCENDING), ("at", ASCENDING)])
     # Phase 8
     db.assistant_actions.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])

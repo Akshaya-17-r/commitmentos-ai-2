@@ -17,7 +17,8 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 | 11 | Planning from the research paper: capacity and load, who-should-take-it score, my plan, leave handover, miss rate | Done |
 | 12 | Slack and Microsoft Teams: notifications with buttons, daily digest, chat messages into tasks, assistant in Slack | Done |
 | 13 | Go live: one-click check of every real connection (`check.bat`, Integrations page) | Done |
-| 14 | Timesheets: weekly hours, submit and approve, planned vs actual effort | **Done** |
+| 14 | Timesheets: weekly hours, submit and approve, planned vs actual effort | Done |
+| 15 | Reports: weekly trends, people, sprints, Excel and PDF export | **Done** |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
@@ -277,6 +278,14 @@ People are matched by **work email** (Slack profile email = CommitmentOS email).
 - **Approvals** (leads, managers, HR): weeks waiting for you, who hasn't submitted last week, and **Send back** with a reason.
 - **Planned vs actual:** per project (sum of estimates vs hours logged), per person (task, project and other hours) and how real work compares to estimates on finished tasks.
 - Logged hours feed the planner: a task's remaining effort is its estimate minus hours logged, so My plan, load and who-should-take-it use real progress.
+
+## Reports (Phase 15)
+
+**Reports** shows weekly trends for the people you can see: yourself (employee), your team (team lead, manager) or everyone (HR). You can narrow it to one person.
+- Tasks created and finished, share finished late and average days late (the paper's Eq. 6), hours logged, approved leave days, and average load.
+- Load is recorded once a day for everyone from the day this phase is installed, so that line starts then. Everything else covers the whole history.
+- A people table, where work came from (email, Jira, Slack…), and Jira sprint progress.
+- **Excel**: Summary, Weekly (with charts), People, Sprints and Sources sheets. **PDF**: one page with the key numbers, two charts and the people table.
 
 ## Security in Phase 1
 

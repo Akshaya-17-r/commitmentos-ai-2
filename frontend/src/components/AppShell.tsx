@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { Bell, Clock, FolderKanban, Gauge, Plug, Sparkles, CalendarCheck, CalendarClock, CalendarDays, ClipboardList, KanbanSquare, FileSpreadsheet, History, LayoutDashboard, Mail, PartyPopper, TreePalm, LogOut, Menu, Moon, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
+import { BarChart3, Bell, Clock, FolderKanban, Gauge, Plug, Sparkles, CalendarCheck, CalendarClock, CalendarDays, ClipboardList, KanbanSquare, FileSpreadsheet, History, LayoutDashboard, Mail, PartyPopper, TreePalm, LogOut, Menu, Moon, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import { cn, fmtDateTime } from "@/lib/utils";
@@ -20,6 +20,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/projects", label: "Projects", icon: FolderKanban },
     { to: "/planning", label: "Planning", icon: Gauge },
     { to: "/timesheets", label: "Timesheets", icon: Clock },
+    { to: "/reports", label: "Reports", icon: BarChart3 },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
     { to: "/meetings", label: "Meetings", icon: CalendarClock },
     { to: "/tasks", label: "My tasks", icon: CalendarCheck },
@@ -35,6 +36,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/projects", label: "Projects", icon: FolderKanban },
     { to: "/planning", label: "Planning", icon: Gauge },
     { to: "/timesheets", label: "Timesheets", icon: Clock },
+    { to: "/reports", label: "Reports", icon: BarChart3 },
     { to: "/delegate", label: "Delegate", icon: ClipboardList },
     { to: "/jira", label: "Jira", icon: KanbanSquare },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
@@ -52,6 +54,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/projects", label: "Projects", icon: FolderKanban },
     { to: "/planning", label: "Planning", icon: Gauge },
     { to: "/timesheets", label: "Timesheets", icon: Clock },
+    { to: "/reports", label: "Reports", icon: BarChart3 },
     { to: "/delegate", label: "Delegate", icon: ClipboardList },
     { to: "/jira", label: "Jira", icon: KanbanSquare },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
@@ -69,6 +72,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/projects", label: "Projects", icon: FolderKanban },
     { to: "/planning", label: "Planning", icon: Gauge },
     { to: "/timesheets", label: "Timesheets", icon: Clock },
+    { to: "/reports", label: "Reports", icon: BarChart3 },
     { to: "/delegate", label: "Delegate", icon: ClipboardList },
     { to: "/jira", label: "Jira", icon: KanbanSquare },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
@@ -118,7 +122,7 @@ export default function AppShell() {
           </NavLink>
         ))}
       </nav>
-      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 14 · Timesheets</div>
+      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 15 · Reports</div>
     </aside>
   );
 
