@@ -53,6 +53,8 @@ def ensure_indexes(db: Database) -> None:
     db.tasks.create_index([("assigned_by", ASCENDING), ("status", ASCENDING)])
     db.notifications.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
     db.notifications.create_index([("user_id", ASCENDING), ("key", ASCENDING)])
+    # Phase 6
+    db.meetings.create_index([("attendees.user_id", ASCENDING), ("start_utc", ASCENDING)])
 
 
 def ping() -> bool:

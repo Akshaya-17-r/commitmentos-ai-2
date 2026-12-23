@@ -8,7 +8,7 @@ import {
 import { get } from "@/lib/api";
 import type { AuditEntry, Contact, Role, Task, TaskCounts, User } from "@/lib/types";
 import { TaskRow } from "@/components/tasks";
-import { dayLabel, fmtDate, fmtDateTime } from "@/lib/utils";
+import { dayLabel, fmtDate, fmtDateTime, timeLabel } from "@/lib/utils";
 import { Avatar, Badge, Button, Card, CardBody, CardHeader, Empty, RoleBadge, Spinner, Stat } from "@/components/ui";
 
 type Count = { name: string; count: number };
@@ -20,6 +20,7 @@ interface Base {
   my_leave: { id: string; type_label: string; start_date: string; end_date: string; days: number; status: string }[];
   away: Away[]; pending_approvals: number;
   assigned_to_me: { open: number; overdue: number };
+  meetings_next: { id: string; title: string; date: string; start: string; end: string; meet: string | null }[];
   delegation?: { open: number; overdue: number; blocked: number; quiet: number; overloaded: { name: string; open: number; overdue: number }[] };
 }
 type Load = TaskCounts & { id: string; name: string; gmail_connected: boolean };
@@ -47,6 +48,14 @@ export default function DashboardPage() {
       )}
       {d.delegation && <DelegationPanel x={d.delegation} />}
       <MyTasksPanel t={d.my_tasks} assigned={d.assigned_to_me} />
+      {d.meetings_next.length > 0 && (
+        <Card>
+          <CardHeader title="Next meetings" icon={CalendarClock} action={<Link to="/meetings"><Button variant="outline" size="sm">Meetings</Button></Link>} />
+          <ul className="divide-y">{d.meetings_next.map((m) => (
+            <li key={m.id} className="flex items-center gap-3 px-5 py-2.5 text-sm"><div className="w-36 shrink-0 text-muted">{dayLabel(m.date)}, {timeLabel(m.start)}</div><div className="flex-1 font-medium">{m.title}</div>
+              {m.meet && <a href={m.meet} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">Join Meet</a>}</li>))}</ul>
+        </Card>
+      )}
       <TimeOffPanel d={d} />
       {d.role === "employee" && <EmployeeView d={d as EmpDash} />}
       {d.role === "team_lead" && <TeamLeadView d={d as TlDash} />}

@@ -8,9 +8,9 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 | 2 | Gmail: AI reads new work email and turns requests, meetings and deadlines into simple tasks on a calendar | Done |
 | 3 | One calendar with tasks, Google Calendar, leave and holidays; leave requests with approval; HR holiday list | Done |
 | 4 | Excel/CSV import of holidays and leave: the AI reads the sheet, every row is checked, HR adds it to everyone's calendar | Done |
-| 5 | Delegation and follow-ups: leads assign tasks, people post updates, automatic reminders, overload warnings, notification bell | **Done** |
-| 6 | Meeting scheduler: free slots from everyone's Google Calendar (free/busy only), organizer approves before invites | Next |
-| 7 | Jira sync: issues into My tasks and the calendar, sprint workload on dashboards | Planned |
+| 5 | Delegation and follow-ups: leads assign tasks, people post updates, automatic reminders, overload warnings, notification bell | Done |
+| 6 | Meeting scheduler: free slots from everyone's Google Calendar (free/busy only), organizer approves before invites | **Done** |
+| 7 | Jira sync: issues into My tasks and the calendar, sprint workload on dashboards | Next |
 | 8 | AI assistant chat over your own data; asks before changing anything | Planned |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
@@ -144,6 +144,18 @@ Nothing is saved until HR presses **Add to calendar**. Every import can be undon
 
 **Bell**: everyone gets notifications in the app's header: tasks assigned, changed or cancelled, updates, reminders, leave requests and decisions. They are in-app only; nothing is emailed.
 
+## Meeting scheduler (Phase 6)
+
+**Meetings page**, for everyone:
+1. Pick people from those you work with and mark each one **Required** or **Optional**. You're always included. Choose the length and a date range of up to 14 days.
+2. **Find times** re-reads everyone's Google Calendar and suggests up to 9 times: weekdays inside working hours (`WORK_START`/`WORK_END`, default 09:30–18:30), skipping holidays and approved leave. Times where every required person is free come first.
+3. Each suggestion shows a dot per person: free, busy, on leave, or "calendar not connected". Only free or busy is ever used. Nobody sees what's in anyone else's calendar.
+4. Pick a time, add a title, agenda, room and (optionally) a Google Meet link, and press **Send invites**. Nothing is booked before that.
+   - Right before booking, everyone's calendar is read again. If a required person has become busy or the day is a holiday, you're asked before anything is sent.
+   - If your Google Calendar is connected, the meeting is created there with everyone as guests, so Google sends the real invitations. Otherwise it's booked in CommitmentOS only and you're told that.
+5. Invitees get a notification, see it on their Calendar page and dashboard, and answer Yes / Maybe / No. The organizer is told. People without a connected calendar are treated as busy at meetings already booked here.
+6. The organizer can cancel; the Google event is removed with notices to the guests.
+
 ## Security in Phase 1
 
 - Passwords are hashed with Argon2; nobody, including HR, can see a password.
@@ -160,7 +172,7 @@ cd backend
 .venv/bin/python -m pytest -q          (macOS/Linux)
 ```
 
-The 37 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2–5 tests replace Google and Gemini with fake replies. None of them test a real MongoDB, Google account or Gemini key.
+The 40 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2–6 tests replace Google and Gemini with fake replies. None of them test a real MongoDB, Google account or Gemini key.
 
 `backend/tests/mock_server.py` starts the API on that in-memory stand-in for checking the screens. It is **for testing only**: nothing is saved, and it must not be used for real work.
 

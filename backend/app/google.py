@@ -211,9 +211,9 @@ def list_events(token: str, time_min: datetime, time_max: datetime) -> list[dict
                 return out
 
 
-def _cal(method: str, token: str, path: str = "", body: dict | None = None) -> dict:
+def _cal(method: str, token: str, path: str = "", body: dict | None = None, params: dict | None = None) -> dict:
     with _client() as c:
-        r = c.request(method, CAL + path, json=body, headers={"Authorization": f"Bearer {token}"})
+        r = c.request(method, CAL + path, json=body, params=params, headers={"Authorization": f"Bearer {token}"})
     if r.status_code in (404, 410) and method == "DELETE":
         return {}
     if r.status_code not in (200, 204):
@@ -221,13 +221,18 @@ def _cal(method: str, token: str, path: str = "", body: dict | None = None) -> d
     return r.json() if r.content else {}
 
 
-def insert_event(token: str, body: dict) -> dict:
-    return _cal("POST", token, "", body)
+def insert_event(token: str, body: dict, send_updates: bool = False, with_meet: bool = False) -> dict:
+    params = {}
+    if send_updates:
+        params["sendUpdates"] = "all"
+    if with_meet:
+        params["conferenceDataVersion"] = 1
+    return _cal("POST", token, "", body, params or None)
 
 
 def patch_event(token: str, event_id: str, body: dict) -> dict:
     return _cal("PATCH", token, f"/{event_id}", body)
 
 
-def delete_event(token: str, event_id: str) -> None:
-    _cal("DELETE", token, f"/{event_id}")
+def delete_event(token: str, event_id: str, send_updates: bool = False) -> None:
+    _cal("DELETE", token, f"/{event_id}", None, {"sendUpdates": "all"} if send_updates else None)

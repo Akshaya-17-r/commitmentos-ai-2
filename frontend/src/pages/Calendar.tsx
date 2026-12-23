@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, MapPin, Palmtree, PartyPopper, RefreshCw, ShieldCheck, Video } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, ExternalLink, MapPin, Palmtree, PartyPopper, RefreshCw, ShieldCheck, Users, Video } from "lucide-react";
 import { toast } from "sonner";
 import { get, post } from "@/lib/api";
 import type { CalEvent, CalLeave, CalendarData, Holiday, Task } from "@/lib/types";
@@ -10,9 +10,10 @@ import { Badge, Button, Card, CardHeader, Empty, PageHeader, Spinner } from "@/c
 import { TaskDialog, TaskRow } from "@/components/tasks";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-type Layer = "tasks" | "events" | "leave" | "team" | "holidays";
+type Layer = "tasks" | "meetings" | "events" | "leave" | "team" | "holidays";
 const LAYERS: { key: Layer; label: string; dot: string }[] = [
   { key: "tasks", label: "My tasks", dot: "bg-primary" },
+  { key: "meetings", label: "Meetings", dot: "bg-[oklch(0.55_0.15_200)]" },
   { key: "events", label: "Google Calendar", dot: "bg-info" },
   { key: "leave", label: "My leave", dot: "bg-success" },
   { key: "team", label: "Team leave", dot: "bg-warning" },
@@ -33,8 +34,8 @@ export default function CalendarPage() {
   const range = { start: isoDay(cells[0]), end: isoDay(cells[41]) };
   const q = useQuery({ queryKey: ["calendar", range.start], queryFn: () => get<CalendarData>(`/calendar?start=${range.start}&end=${range.end}`), refetchInterval: 60_000 });
   const [layers, setLayers] = useState<Record<Layer, boolean>>(() => {
-    try { return { tasks: true, events: true, leave: true, team: true, holidays: true, ...JSON.parse(localStorage.getItem("cos.layers") || "{}") }; }
-    catch { return { tasks: true, events: true, leave: true, team: true, holidays: true }; }
+    try { return { tasks: true, meetings: true, events: true, leave: true, team: true, holidays: true, ...JSON.parse(localStorage.getItem("cos.layers") || "{}") }; }
+    catch { return { tasks: true, meetings: true, events: true, leave: true, team: true, holidays: true }; }
   });
   const toggleLayer = (k: Layer) => { const n = { ...layers, [k]: !layers[k] }; setLayers(n); try { localStorage.setItem("cos.layers", JSON.stringify(n)); } catch { /* ignore */ } };
   const today = q.data?.today || isoDay(new Date());
@@ -58,6 +59,7 @@ export default function CalendarPage() {
     leaves: (d?.leaves || []).filter((l) => spans(l.start_date, l.end_date, day) && (l.mine ? layers.leave : layers.team)),
     events: layers.events ? (d?.events || []).filter((e) => spans(e.start_date, e.end_date, day)) : [],
     tasks: layers.tasks ? (d?.tasks || []).filter((t) => t.due_date === day) : [],
+    meetings: layers.meetings ? (d?.meetings || []).filter((m) => m.date === day).sort((a, b) => a.start.localeCompare(b.start)) : [],
   });
   const sel = dayItems(selected);
 
@@ -107,6 +109,7 @@ export default function CalendarPage() {
                 const chips: { key: string; text: string; cls: string }[] = [
                   ...it.holidays.map((h) => ({ key: "h" + h.id, text: h.name, cls: "bg-[oklch(0.95_0.04_330)] text-[oklch(0.45_0.16_330)] dark:bg-[oklch(0.3_0.06_330)] dark:text-[oklch(0.85_0.08_330)]" })),
                   ...it.leaves.map((l) => ({ key: "l" + l.id, text: l.mine ? `${l.type_label}${l.status === "pending" ? " (pending)" : ""}` : `${l.name.split(" ")[0]} away`, cls: l.mine ? "bg-success-soft text-success" : "bg-warning-soft text-[oklch(0.5_0.12_65)] dark:text-warning" })),
+                  ...it.meetings.map((m) => ({ key: "m" + m.id, text: `${timeLabel(m.start)} ${m.title}`, cls: "bg-[oklch(0.95_0.04_200)] text-[oklch(0.42_0.12_200)] dark:bg-[oklch(0.3_0.05_200)] dark:text-[oklch(0.85_0.08_200)]" })),
                   ...it.events.map((e) => ({ key: "e" + e.id, text: `${e.start_time ? timeLabel(e.start_time) + " " : ""}${e.title}`, cls: "bg-info-soft text-info" })),
                   ...it.tasks.map((t) => ({ key: "t" + t.id, text: `${t.due_time ? timeLabel(t.due_time) + " " : ""}${t.title}`, cls: t.status === "done" ? "text-muted line-through" : t.overdue ? "bg-danger-soft text-danger" : "bg-primary-soft text-primary" })),
                 ];
@@ -138,8 +141,8 @@ export default function CalendarPage() {
   );
 }
 
-function DayPanel({ day, today, googleOn, onEdit }: { day: { holidays: Holiday[]; leaves: CalLeave[]; events: CalEvent[]; tasks: Task[] }; today: string; googleOn: boolean; onEdit: (t: Task) => void }) {
-  const empty = !day.holidays.length && !day.leaves.length && !day.events.length && !day.tasks.length;
+function DayPanel({ day, today, googleOn, onEdit }: { day: { holidays: Holiday[]; leaves: CalLeave[]; events: CalEvent[]; tasks: Task[]; meetings: CalendarData["meetings"] }; today: string; googleOn: boolean; onEdit: (t: Task) => void }) {
+  const empty = !day.holidays.length && !day.leaves.length && !day.events.length && !day.tasks.length && !day.meetings.length;
   if (empty) return <Empty icon={CalendarDays} title="Nothing on this day" />;
   return (
     <div className="divide-y">
@@ -151,6 +154,16 @@ function DayPanel({ day, today, googleOn, onEdit }: { day: { holidays: Holiday[]
           <Palmtree className={cn("size-4", l.mine ? "text-success" : "text-warning")} />
           <span><span className="font-medium">{l.mine ? "You" : l.name}</span> · {l.type_label}{l.half_day ? " (half day)" : ""}</span>
           {l.status === "pending" && <Badge tone="warning">Pending</Badge>}
+        </div>
+      ))}
+      {day.meetings.map((m) => (
+        <div key={m.id} className="flex items-start gap-3 px-5 py-3 text-sm">
+          <Users className="mt-0.5 size-4 text-[oklch(0.55_0.15_200)]" />
+          <div className="min-w-0 flex-1">
+            <div className="font-medium">{m.title}</div>
+            <div className="text-xs text-muted">{timeLabel(m.start)} – {timeLabel(m.end)} · {m.mine ? "You organised" : `From ${m.organizer_name}`}{!m.mine && m.response ? ` · you said ${m.response}` : ""}</div>
+            <div className="mt-1 flex gap-3 text-xs">{m.meet && <a href={m.meet} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline"><Video className="size-3" />Join Meet</a>}<Link to="/meetings" className="text-primary hover:underline">Details</Link></div>
+          </div>
         </div>
       ))}
       {day.events.map((e) => (

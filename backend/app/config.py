@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     gmail_sync_minutes: int = 10
     # Minutes between follow-up rounds (reminders, overdue chasers). 0 turns them off.
     followup_minutes: int = 15
+    # Working hours used when suggesting meeting times (24-hour HH:MM, local time).
+    work_start: str = "09:30"
+    work_end: str = "18:30"
     # Time zone used to read "tomorrow", "Friday" and so on in emails.
     timezone: str = "Asia/Kolkata"
 

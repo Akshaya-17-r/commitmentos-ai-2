@@ -70,6 +70,7 @@ export interface CalEvent { id: string; title: string; start_date: string; end_d
 export interface CalLeave { id: string; user_id: string; name: string; mine: boolean; type: LeaveType; type_label: string; start_date: string; end_date: string; half_day: boolean; status: string }
 export interface CalendarData {
   today: string; tasks: Task[]; events: CalEvent[]; leaves: CalLeave[]; holidays: Holiday[];
+  meetings: { id: string; title: string; date: string; start: string; end: string; meet: string | null; organizer_name: string; response: string | null; mine: boolean; in_google: boolean }[];
   google: { connected: boolean; synced_at: string | null; error: string | null; push_tasks: boolean; push_leave: boolean; google_account: boolean };
 }
 
