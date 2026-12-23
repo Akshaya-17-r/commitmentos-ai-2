@@ -35,6 +35,15 @@ LABELS = {
     "jira_synced": "Synced Jira",
     "jira_match": "Matched a Jira person",
     "automation_task": "Task added by an automation",
+    "project_created": "Created a project",
+    "skills_updated": "Set skills",
+    "task_handed_over": "Handed over a task",
+    "teams_connected": "Connected Microsoft Teams",
+    "timesheet_submitted": "Submitted a timesheet",
+    "timesheet_approved": "Approved a timesheet",
+    "timesheet_rejected": "Sent a timesheet back",
+    "timesheet_reopened": "Reopened a timesheet",
+    "teams_disconnected": "Disconnected Microsoft Teams",
 }
 
 

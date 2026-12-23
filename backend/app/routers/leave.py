@@ -1,6 +1,8 @@
 """Leave requests with approval, and the organisation's holiday list."""
 from __future__ import annotations
 
+import logging
+
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Literal
@@ -14,6 +16,7 @@ from ..deps import csrf_guard, ready_user, require_roles
 from ..models import iso
 from .tasks import today
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["leave"], dependencies=[Depends(csrf_guard)])
 LeaveType = Literal["casual", "sick", "earned", "wfh", "comp_off", "unpaid", "other"]
 LEAVE_LABEL = calsync.LEAVE_LABEL
@@ -139,7 +142,9 @@ def apply_leave(body: LeaveIn, request: Request, user: dict = Depends(ready_user
     audit.record("leave_requested", request, actor=user, target=user, detail=f"{LEAVE_LABEL[body.type]}, {s} to {e}")
     if approver and approver["_id"] != user["_id"]:
         notify.send(approver["_id"], "leave_request", f"{user['name']} asked for {LEAVE_LABEL[body.type].lower()}",
-                    f"{s} to {e} · {days:g} day{'s' if days != 1 else ''}", "/leave")
+                    f"{s} to {e} · {days:g} day{'s' if days != 1 else ''}", "/leave",
+                    buttons=[{"id": f"cos_leave_approve:{doc['_id']}", "text": "Approve", "style": "primary"},
+                             {"id": f"cos_leave_decline:{doc['_id']}", "text": "Decline", "style": "danger"}])
     return public_leave(doc, _names(), user, True)
 
 
@@ -197,6 +202,11 @@ def decide(leave_id: str, body: DecideIn, request: Request, user: dict = Depends
                     body.note.strip() or f"{lv['start_date']} to {lv['end_date']}", "/leave")
     if new == "approved":
         calsync.push_leave(lv["user_id"], lv)
+        from .planning import propose_handover  # Algorithm 1: proposals only, the approver decides each one
+        try:
+            propose_handover(lv, user)
+        except Exception:  # never let planning stop a leave decision
+            log.exception("handover planning failed for leave %s", leave_id)
     return public_leave(db.leaves.find_one({"_id": leave_id}), _names(), user, True)
 
 

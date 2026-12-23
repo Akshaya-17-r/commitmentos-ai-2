@@ -66,6 +66,8 @@ def dashboard(user: dict = Depends(ready_user)) -> dict:
     out["away"] = who_is_away(user)
     from .meetings import upcoming_for
     out["meetings_next"] = upcoming_for(me)
+    from .projects import my_projects
+    out["projects"] = my_projects(user)
     out["assigned_to_me"] = {"open": db.tasks.count_documents({"user_id": me, "assigned_by": {"$nin": [None, me]}, "status": {"$in": ["open", "in_progress", "blocked"]}}),
                              "overdue": db.tasks.count_documents({"user_id": me, "assigned_by": {"$nin": [None, me]}, "status": {"$in": ["open", "in_progress", "blocked"]}, "due_date": {"$lt": ds, "$ne": None}})}
     if role != "employee":

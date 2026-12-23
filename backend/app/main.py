@@ -1,5 +1,5 @@
 """CommitmentOS AI API — Phase 1: sign-in and role dashboards. Phase 2: Gmail + AI tasks. Phase 3: calendar, leave, holidays.
-Phase 4: Excel/CSV import of holidays and leave. Phase 5: delegation and follow-ups. Phase 6: meeting scheduler. Phase 7: Jira sync. Phase 8: AI assistant. Phase 9: Ollama, LangGraph, n8n."""
+Phase 4: Excel/CSV import of holidays and leave. Phase 5: delegation and follow-ups. Phase 6: meeting scheduler. Phase 7: Jira sync. Phase 8: AI assistant. Phase 9: Ollama, LangGraph, n8n. Phase 10: projects."""
 from __future__ import annotations
 
 import logging
@@ -8,9 +8,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import db, followups, jira, mailsync
+from . import chatops, db, followups, jira, mailsync, slack, teams
 from .config import get_settings
-from .routers import assistant, auth, calendar, dashboard, delegation, gmail, imports, integrations, jira_routes, leave, meetings, tasks, users
+from .routers import assistant, auth, calendar, chat, dashboard, delegation, gmail, imports, integrations, jira_routes, leave, meetings, planning, projects, reports, tasks, timesheets, users
 
 log = logging.getLogger("commitmentos")
 
@@ -25,6 +25,12 @@ async def lifespan(app: FastAPI):
     except Exception as e:  # keep serving /api/health so the problem is visible in the browser
         log.error("Could not connect to MongoDB: %s", e)
     loops = [mailsync.SyncLoop(), followups.FollowUpLoop(), jira.JiraLoop()]
+    if s.slack_socket:
+        loops.append(slack.SocketLoop())  # /commitment, buttons and messages over an outgoing websocket
+    if s.slack_configured or s.teams_workflow_url:
+        loops.append(chatops.DigestLoop())
+    if s.teams_graph_configured and s.teams_sync_minutes > 0:
+        loops.append(teams.TeamsLoop())
     for lp in loops:
         lp.start()
     yield
@@ -34,7 +40,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     s = get_settings()
-    app = FastAPI(title=f"{s.app_name} API", version="3.9.0", lifespan=lifespan)
+    app = FastAPI(title=f"{s.app_name} API", version="3.16.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=[s.frontend_origin], allow_credentials=True,
                        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Requested-With", "X-CommitmentOS-Key"])
     app.include_router(auth.router)
@@ -50,6 +56,11 @@ def create_app() -> FastAPI:
     app.include_router(jira_routes.router)
     app.include_router(assistant.router)
     app.include_router(integrations.router)
+    app.include_router(projects.router)
+    app.include_router(planning.router)
+    app.include_router(chat.router)
+    app.include_router(timesheets.router)
+    app.include_router(reports.router)
 
     @app.get("/api/health")
     def health() -> dict:

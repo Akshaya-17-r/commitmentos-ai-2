@@ -1,3 +1,4 @@
+import ChatSettings from "@/components/ChatSettings";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Mail, Phone, Search, Users } from "lucide-react";
@@ -86,6 +87,7 @@ export function ProfilePage() {
           <CardHeader title="Change password" description="You'll stay signed in here; other devices are signed out." />
           <CardBody><ChangePasswordForm /></CardBody>
         </Card>
+        <ChatSettings />
       </div>
     </div>
   );
