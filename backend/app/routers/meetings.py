@@ -12,6 +12,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 from zoneinfo import ZoneInfo
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, model_validator
 
@@ -160,6 +161,7 @@ class CreateIn(BaseModel):
     start: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     duration: int = Field(ge=15, le=240)
     add_meet: bool = True
+    video: Literal["meet", "zoom", "none"] | None = None  # Phase 16; None keeps the old add_meet choice
     location: str = Field(default="", max_length=200)
     force: bool = False
 
@@ -169,7 +171,7 @@ def _public(m: dict, names: dict[str, str], viewer: dict) -> dict:
     return {"id": m["_id"], "title": m["title"], "agenda": m.get("agenda"), "date": m["date"], "start": m["start"], "end": m["end"],
             "duration": m["duration"], "organizer_id": m["organizer_id"], "organizer_name": names.get(m["organizer_id"], "—"),
             "mine": m["organizer_id"] == viewer["_id"], "status": m["status"], "meet": m.get("meet"), "link": m.get("link"),
-            "location": m.get("location"), "google_invites": bool(m.get("google_event_id")),
+            "location": m.get("location"), "google_invites": bool(m.get("google_event_id")), "video": m.get("video") or ("meet" if m.get("meet") else None),
             "my_response": me.get("response") if me else None,
             "attendees": [{"id": a["user_id"], "name": names.get(a["user_id"], "—"), "required": a["required"], "response": a.get("response")}
                           for a in m["attendees"]], "created_at": iso(m.get("created_at"))}
@@ -202,24 +204,37 @@ def create(body: CreateIn, request: Request, user: dict = Depends(ready_user)) -
          "start_utc": su, "end_utc": eu, "location": body.location.strip() or None, "status": "scheduled",
          "attendees": [{"user_id": u, "required": u in req_ids, "response": "yes" if u == user["_id"] else None} for u in people],
          "created_at": now}
+    video = body.video or ("meet" if body.add_meet else "none")
+    notes: list[str] = []
+    if video == "zoom":
+        from .. import zoom
+        if not zoom.configured():
+            raise HTTPException(status.HTTP_409_CONFLICT, "Zoom isn't set up. Ask HR to add the Zoom app to backend/.env, or pick Google Meet.")
+        try:
+            z = zoom.create_meeting(m["title"], start_local, body.duration, m["agenda"] or "")
+            m.update(video="zoom", meet=z["join_url"], zoom_id=z["id"])
+        except (zoom.ZoomError, httpx.HTTPError) as e:
+            notes.append(f"No Zoom link: {e}")
     acct = db.gmail_accounts.find_one({"user_id": user["_id"]})
     google_note = None
     if acct and google.CALENDAR_SCOPE in acct.get("scopes", []):
         emails = {a["user_id"]: a["email"] for a in db.gmail_accounts.find({"user_id": {"$in": list(people)}}, {"user_id": 1, "email": 1})}
         ev_body = {
-            "summary": m["title"], "description": (m["agenda"] or "") + "\n\nScheduled with CommitmentOS",
+            "summary": m["title"], "description": (m["agenda"] or "") + (f"\n\nJoin Zoom: {m['meet']}" if m.get("video") == "zoom" else "") + "\n\nScheduled with CommitmentOS",
             "start": {"dateTime": start_local.replace(tzinfo=None).isoformat(), "timeZone": get_settings().timezone},
             "end": {"dateTime": end_local.replace(tzinfo=None).isoformat(), "timeZone": get_settings().timezone},
             "attendees": [{"email": emails.get(u) or people[u]["email"], "optional": u not in req_ids} for u in people if u != user["_id"]],
             "extendedProperties": {"private": {"cos": "meeting", "cos_id": m["_id"]}},
         }
-        if m["location"]:
-            ev_body["location"] = m["location"]
-        if body.add_meet:
+        if m["location"] or m.get("video") == "zoom":
+            ev_body["location"] = m["location"] or m["meet"]
+        if video == "meet":
             ev_body["conferenceData"] = {"createRequest": {"requestId": m["_id"], "conferenceSolutionKey": {"type": "hangoutsMeet"}}}
         try:
-            ev = google.insert_event(calsync._token(acct), ev_body, send_updates=True, with_meet=body.add_meet)
-            m.update(google_event_id=ev["id"], link=ev.get("htmlLink"), meet=ev.get("hangoutLink"))
+            ev = google.insert_event(calsync._token(acct), ev_body, send_updates=True, with_meet=video == "meet")
+            m.update(google_event_id=ev["id"], link=ev.get("htmlLink"))
+            if video == "meet":
+                m.update(meet=ev.get("hangoutLink"), video="meet")
         except google.GoogleError as e:
             google_note = f"Saved here, but Google invites weren't sent: {e}"
     else:
@@ -231,7 +246,8 @@ def create(body: CreateIn, request: Request, user: dict = Depends(ready_user)) -
             notify.send(u, "meeting", f"{user['name']} invited you: \u201c{m['title']}\u201d", when + (" · optional" if u in opt_ids else ""), "/meetings")
     audit.record("meeting_scheduled", request, actor=user, detail=f"{m['title']} on {m['date']} {m['start']}")
     names = {u: p["name"] for u, p in people.items()}
-    return {"meeting": _public(m, names, user), "note": google_note, "clashes": clashes}
+    note = " ".join([*notes, google_note] if google_note else notes) or None
+    return {"meeting": _public(m, names, user), "note": note, "clashes": clashes}
 
 
 @router.get("")
@@ -279,6 +295,12 @@ def cancel(meeting_id: str, request: Request, user: dict = Depends(ready_user)) 
             google.delete_event(calsync._token(acct), m["google_event_id"], send_updates=True)
         except google.GoogleError as e:
             note = f"Cancelled here, but the Google event couldn't be removed ({e}). Delete it in Google Calendar."
+    if m.get("zoom_id"):
+        from .. import zoom
+        try:
+            zoom.delete_meeting(m["zoom_id"])
+        except (zoom.ZoomError, httpx.HTTPError) as e:
+            note = ((note or "") + f" The Zoom meeting couldn't be cancelled ({e}); cancel it in Zoom.").strip()
     db.meetings.update_one({"_id": meeting_id}, {"$set": {"status": "cancelled", "cancelled_at": datetime.now(timezone.utc)}})
     for a in m["attendees"]:
         if a["user_id"] != user["_id"]:

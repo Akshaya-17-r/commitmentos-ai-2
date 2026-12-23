@@ -11,6 +11,8 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from typing import Literal
 
 from .. import planning
 from ..db import get_db
@@ -18,7 +20,7 @@ from ..deps import csrf_guard, ready_user
 from .leave import managed_ids
 
 router = APIRouter(prefix="/api/reports", tags=["reports"], dependencies=[Depends(csrf_guard)])
-SOURCE = {"gmail": "Email", "jira": "Jira", "assigned": "Assigned", "project": "Project", "manual": "Own", "automation": "n8n",
+SOURCE = {"gmail": "Email", "outlook": "Outlook", "jira": "Jira", "assigned": "Assigned", "project": "Project", "manual": "Own", "automation": "n8n",
           "slack": "Slack", "teams": "Teams", "meeting": "Meeting"}
 
 
@@ -171,11 +173,17 @@ def _pct(x: float | None) -> str:
 
 @router.get("/export.xlsx")
 def export_xlsx(weeks: int = Query(default=12, ge=2, le=52), user_id: str | None = None, user: dict = Depends(ready_user)) -> StreamingResponse:
+    r = build(user, weeks, user_id)
+    name = f"CommitmentOS report {r['scope']['from']} to {r['scope']['to']}.xlsx"
+    return StreamingResponse(io.BytesIO(xlsx_bytes(r)), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+def xlsx_bytes(r: dict) -> bytes:
     from openpyxl import Workbook
     from openpyxl.chart import BarChart, LineChart, Reference
     from openpyxl.styles import Font, PatternFill
     from openpyxl.utils import get_column_letter
-    r = build(user, weeks, user_id)
     wb = Workbook()
     head = Font(bold=True, color="FFFFFF")
     fill = PatternFill("solid", fgColor="4338CA")
@@ -230,10 +238,7 @@ def export_xlsx(weeks: int = Query(default=12, ge=2, le=52), user_id: str | None
         sheet(wb.create_sheet(), "Sources", ["Where tasks came from", "Tasks"], [[k, v] for k, v in r["by_source"].items()], {1: 26})
     buf = io.BytesIO()
     wb.save(buf)
-    buf.seek(0)
-    name = f"CommitmentOS report {s['from']} to {s['to']}.xlsx"
-    return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                             headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    return buf.getvalue()
 
 
 def pdf_bytes(r: dict, title: str) -> bytes:
@@ -315,3 +320,62 @@ def export_pdf(weeks: int = Query(default=12, ge=2, le=52), user_id: str | None 
     data = pdf_bytes(r, title)
     name = f"CommitmentOS report {r['scope']['from']} to {r['scope']['to']}.pdf"
     return StreamingResponse(io.BytesIO(data), media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+
+# ---------------------------------------------------------------- Phase 16: save to Google Drive, send to Notion
+
+class ShareIn(BaseModel):
+    weeks: int = Field(default=12, ge=2, le=52)
+    user_id: str | None = None
+    format: Literal["sheet", "xlsx", "pdf"] = "sheet"
+
+
+@router.post("/drive")
+def to_drive(body: ShareIn, user: dict = Depends(ready_user)) -> dict:
+    from .. import calsync, google
+    acct = get_db().gmail_accounts.find_one({"user_id": user["_id"]})
+    if not acct:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Connect Google on the Email page first.")
+    if google.DRIVE_SCOPE not in (acct.get("scopes") or []):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Google Drive isn't allowed yet. On the Email page, disconnect Google and connect again, ticking Drive.")
+    r = build(user, body.weeks, body.user_id)
+    base = f"CommitmentOS report {r['scope']['from']} to {r['scope']['to']}"
+    try:
+        tok = calsync._token(acct)  # noqa: SLF001
+        if body.format == "pdf":
+            f = google.drive_upload(tok, base + ".pdf", pdf_bytes(r, "CommitmentOS report"), "application/pdf")
+        else:
+            xl = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            f = google.drive_upload(tok, base + ("" if body.format == "sheet" else ".xlsx"), xlsx_bytes(r), xl,
+                                    convert_to="application/vnd.google-apps.spreadsheet" if body.format == "sheet" else None)
+    except google.GoogleError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    return {"name": f["name"], "url": f.get("webViewLink")}
+
+
+@router.post("/notion")
+def to_notion(body: ShareIn, user: dict = Depends(ready_user)) -> dict:
+    from .. import notion
+    if not notion.configured():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Notion isn't set up. Ask HR to add NOTION_TOKEN and NOTION_PARENT_PAGE_ID to backend/.env.")
+    r = build(user, body.weeks, body.user_id)
+    t, s = r["totals"], r["scope"]
+    blocks = [notion.para(f"{s['people']} {'person' if s['people'] == 1 else 'people'} · {s['from']} to {s['to']} · made by {user['name']} in CommitmentOS"),
+              notion.heading("Summary"),
+              notion.bullet(f"Finished: {t['done']} (created {t['created']})"),
+              notion.bullet(f"Finished late: {_pct(t['miss_rate'])} of {t['finished_with_due']} with a due date"),
+              notion.bullet(f"Average days late: {'—' if t['mean_lateness'] is None else round(t['mean_lateness'], 1)}"),
+              notion.bullet(f"Hours logged: {t['hours']:g} · Leave days: {t['leave_days']:g}"),
+              notion.heading("Week by week"),
+              notion.table(["Week of", "Created", "Finished", "Late", "Share late", "Hours"],
+                           [[w["week"], w["created"], w["done"], w["late"], _pct(w["miss_rate"]), f"{w['hours']:g}"] for w in r["series"]])]
+    if len(r["people"]) > 1:
+        blocks += [notion.heading("People"),
+                   notion.table(["Person", "Finished", "Late", "Share late", "Hours", "Leave", "Overdue now"],
+                                [[p["name"], p["done"], p["late"], _pct(p["miss_rate"]), f"{p['hours']:g}", f"{p['leave_days']:g}", p["overdue_now"]] for p in r["people"]])]
+    try:
+        page = notion.create_page(f"CommitmentOS report {s['from']} to {s['to']}", blocks)
+    except notion.NotionError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    return {"url": page["url"]}

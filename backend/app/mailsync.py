@@ -91,7 +91,7 @@ def analyse_pending(user: dict) -> dict:
                               "ai_attempts": {"$lt": MAX_AI_ATTEMPTS}}).sort("received_at", 1).limit(PER_SYNC)
     for e in list(pending):
         try:
-            res = pipeline.analyse({**e, "source": "gmail"}, user)
+            res = pipeline.analyse({**e, "source": e.get("source") or "gmail"}, user)
         except ai.AIError as err:
             db.emails.update_one({"_id": e["_id"]}, {"$set": {"status": "failed", "ai_error": str(err)}, "$inc": {"ai_attempts": 1}})
             out["error"] = str(err)
@@ -102,7 +102,7 @@ def analyse_pending(user: dict) -> dict:
         for t in res["tasks"]:
             if db.tasks.find_one({"user_id": user["_id"], "email_id": e["_id"], "title": t["title"]}, {"_id": 1}):
                 continue
-            task = new_task(user["_id"], t, source="gmail", email=e)
+            task = new_task(user["_id"], t, source=e.get("source") or "gmail", email=e)
             db.tasks.insert_one(task)
             created += 1
             from . import calsync

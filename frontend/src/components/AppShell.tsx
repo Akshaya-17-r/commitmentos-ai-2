@@ -122,7 +122,7 @@ export default function AppShell() {
           </NavLink>
         ))}
       </nav>
-      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 15 · Reports</div>
+      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 16 · Integrations</div>
     </aside>
   );
 

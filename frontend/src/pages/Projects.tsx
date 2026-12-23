@@ -286,6 +286,8 @@ function Timeline({ p, onChange }: { p: PFull; onChange: () => void }) {
 function HealthTab({ p, onChange }: { p: PFull; onChange: () => void }) {
   const rep = useMutation({ mutationFn: () => post<Report>(`/projects/${p.id}/report`), onSuccess: () => { onChange(); toast.success("Report ready."); }, onError: (e) => toast.error((e as Error).message) });
   const tone: Record<string, Tone> = { red: "danger", amber: "warning", info: "info" };
+  const extras = useQuery({ queryKey: ["extras"], queryFn: () => get<{ notion: boolean }>("/integrations/available") });
+  const toNotion = useMutation({ mutationFn: () => post<{ url: string }>(`/projects/${p.id}/notion`), onSuccess: (x) => { toast.success("Sent to Notion."); if (x.url) window.open(x.url, "_blank", "noopener"); }, onError: (e) => toast.error((e as Error).message) });
   const r = p.reports[0];
   return (
     <div className="grid gap-6 lg:grid-cols-2">
@@ -298,7 +300,8 @@ function HealthTab({ p, onChange }: { p: PFull; onChange: () => void }) {
       </Card>
       <Card>
         <CardHeader title="Weekly status report" icon={Sparkles} description={r ? `By ${r.by}, ${fmtDateTime(r.at)}` : "Written by AI from the board, milestones and Jira."}
-          action={<Button size="sm" variant="soft" onClick={() => rep.mutate()} loading={rep.isPending}>{r ? "Write a new one" : "Write report"}</Button>} />
+          action={<div className="flex gap-2">{extras.data?.notion && <Button size="sm" variant="outline" onClick={() => toNotion.mutate()} loading={toNotion.isPending}>Send to Notion</Button>}
+            <Button size="sm" variant="soft" onClick={() => rep.mutate()} loading={rep.isPending}>{r ? "Write a new one" : "Write report"}</Button></div>} />
         <CardBody>
           {r ? (
             <div className="space-y-3 text-sm">

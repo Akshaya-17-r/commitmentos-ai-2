@@ -35,7 +35,7 @@ export type TaskKind = "task" | "meeting" | "deadline" | "follow_up" | "review" 
 
 export interface Task {
   id: string; title: string; details: string; kind: TaskKind; priority: Priority;
-  due_date: string | null; due_time: string | null; status: "open" | "in_progress" | "blocked" | "done"; source: "gmail" | "manual" | "assigned" | "jira" | "automation" | "slack" | "teams" | "project";
+  due_date: string | null; due_time: string | null; status: "open" | "in_progress" | "blocked" | "done"; source: "gmail" | "manual" | "assigned" | "jira" | "automation" | "slack" | "teams" | "project" | "outlook";
   jira_key?: string | null; jira_url?: string | null; jira_status?: string | null; jira_sprint?: string | null;
   assigned_by?: string | null; assigned_by_name?: string | null; updates?: { at: string; by: string | null; status: string | null; text: string | null }[];
   asked_by?: string | null; email_id?: string | null; email_subject?: string | null; email_from?: string | null;

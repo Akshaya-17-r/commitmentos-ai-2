@@ -21,7 +21,7 @@ from .config import get_settings
 from .db import get_db
 
 OPEN = ("open", "in_progress", "blocked")
-SOURCES = {"gmail": "e-mail", "jira": "tracker", "assigned": "assigned", "project": "project", "manual": "own",
+SOURCES = {"gmail": "e-mail", "outlook": "e-mail", "jira": "tracker", "assigned": "assigned", "project": "project", "manual": "own",
            "automation": "automation", "slack": "chat", "teams": "chat", "meeting": "meeting"}
 WEIGHTS = {"tuned": (0.40, 0.10, 0.50, 0.00), "default": (0.40, 0.25, 0.25, 0.10)}
 HANDOVER_EXTRA_H = 0.5
