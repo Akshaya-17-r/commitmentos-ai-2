@@ -29,6 +29,8 @@ class AssignIn(BaseModel):
     due_date: date | None = None
     due_time: str | None = None
     force: bool = False  # assign even though the person is on leave that day
+    estimate_hours: float | None = Field(default=None, gt=0, le=200)
+    skill: str | None = Field(default=None, max_length=40)
 
     @field_validator("due_time")
     @classmethod
@@ -49,6 +51,8 @@ class EditIn(BaseModel):
     clear_due: bool = False
     assignee_id: str | None = None
     note: str | None = Field(default=None, max_length=300)
+    estimate_hours: float | None = Field(default=None, gt=0, le=200)
+    skill: str | None = Field(default=None, max_length=40)
 
 
 def _leave_on(user_id: str, day: str) -> dict | None:
@@ -145,6 +149,10 @@ def edit(task_id: str, body: EditIn, request: Request, user: dict = Depends(lead
     if not t:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found.")
     upd: dict = {"updated_at": datetime.now(timezone.utc)}
+    if "estimate_hours" in body.model_fields_set:
+        upd["estimate_hours"] = body.estimate_hours
+    if "skill" in body.model_fields_set:
+        upd["skill"] = (body.skill or "").strip().lower() or None
     for k in ("title", "details", "priority"):
         if (v := getattr(body, k)) is not None:
             upd[k] = v.strip() if isinstance(v, str) else v

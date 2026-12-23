@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { Bell, FolderKanban, Plug, Sparkles, CalendarCheck, CalendarClock, CalendarDays, ClipboardList, KanbanSquare, FileSpreadsheet, History, LayoutDashboard, Mail, PartyPopper, TreePalm, LogOut, Menu, Moon, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
+import { Bell, FolderKanban, Gauge, Plug, Sparkles, CalendarCheck, CalendarClock, CalendarDays, ClipboardList, KanbanSquare, FileSpreadsheet, History, LayoutDashboard, Mail, PartyPopper, TreePalm, LogOut, Menu, Moon, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import { cn, fmtDateTime } from "@/lib/utils";
@@ -18,6 +18,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
     { to: "/assistant", label: "Assistant", icon: Sparkles },
     { to: "/projects", label: "Projects", icon: FolderKanban },
+    { to: "/planning", label: "Planning", icon: Gauge },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
     { to: "/meetings", label: "Meetings", icon: CalendarClock },
     { to: "/tasks", label: "My tasks", icon: CalendarCheck },
@@ -31,6 +32,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
     { to: "/assistant", label: "Assistant", icon: Sparkles },
     { to: "/projects", label: "Projects", icon: FolderKanban },
+    { to: "/planning", label: "Planning", icon: Gauge },
     { to: "/delegate", label: "Delegate", icon: ClipboardList },
     { to: "/jira", label: "Jira", icon: KanbanSquare },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
@@ -46,6 +48,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
     { to: "/assistant", label: "Assistant", icon: Sparkles },
     { to: "/projects", label: "Projects", icon: FolderKanban },
+    { to: "/planning", label: "Planning", icon: Gauge },
     { to: "/delegate", label: "Delegate", icon: ClipboardList },
     { to: "/jira", label: "Jira", icon: KanbanSquare },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
@@ -61,6 +64,7 @@ const NAV: Record<Role, NavItem[]> = {
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
     { to: "/assistant", label: "Assistant", icon: Sparkles },
     { to: "/projects", label: "Projects", icon: FolderKanban },
+    { to: "/planning", label: "Planning", icon: Gauge },
     { to: "/delegate", label: "Delegate", icon: ClipboardList },
     { to: "/jira", label: "Jira", icon: KanbanSquare },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
@@ -110,7 +114,7 @@ export default function AppShell() {
           </NavLink>
         ))}
       </nav>
-      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 10 · Projects</div>
+      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 11 · Planning</div>
     </aside>
   );
 

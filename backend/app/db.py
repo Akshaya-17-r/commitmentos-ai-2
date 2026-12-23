@@ -66,6 +66,9 @@ def ensure_indexes(db: Database) -> None:
     db.projects.create_index([("member_ids", ASCENDING)])
     db.milestones.create_index([("project_id", ASCENDING), ("due_date", ASCENDING)])
     db.tasks.create_index([("project_id", ASCENDING)])
+    db.handovers.create_index([("approver_id", ASCENDING), ("status", ASCENDING)])
+    db.handovers.create_index([("from_id", ASCENDING)])
+    db.handovers.create_index([("leave_id", ASCENDING)])
     # Phase 8
     db.assistant_actions.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
 

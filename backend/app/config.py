@@ -38,6 +38,17 @@ class Settings(BaseSettings):
     # Working hours used when suggesting meeting times (24-hour HH:MM, local time).
     work_start: str = "09:30"
     work_end: str = "18:30"
+    # Phase 11: planning core (paper Eq. 2-5). Lunch is taken out of each working day.
+    lunch_start: str = "13:00"
+    lunch_minutes: int = 60
+    default_task_hours: float = 2.0  # effort for a task with no estimate
+    hours_per_point: float = 4.0  # Jira story point -> hours
+    daily_focus_cap_hours: float = 6.0  # most task hours the planner puts on one day
+    # Delegation weights (K skill, A availability, C spare capacity, P reliability): "tuned" = 0.40,0.10,0.50,0.00
+    # (best in the paper's study), "default" = 0.40,0.25,0.25,0.10, or four numbers like "0.4,0.1,0.5,0".
+    delegation_weights: str = "tuned"
+    # Leave handover (Algorithm 1): propose moving work that can't be finished before leave.
+    handover_enabled: bool = True
     # Phase 7: Jira Cloud. One account's API token that can see the projects to sync.
     jira_base_url: str = ""  # e.g. https://yourcompany.atlassian.net
     jira_email: str = ""

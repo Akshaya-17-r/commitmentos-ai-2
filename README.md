@@ -13,8 +13,9 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 | 7 | Jira sync: issues into My tasks and the calendar, sprint workload on dashboards | Done |
 | 8 | AI assistant chat over your own data; asks before changing anything | Done |
 | 9 | AI engine: Gemini or local Ollama, LangGraph pipeline, n8n events and task intake | Done |
-| 10 | Projects: members, Kanban, milestones and timeline, Jira link, health and AI report | **Done** |
-| 11 | Slack and Microsoft Teams: notifications, digests, messages into tasks, assistant in Slack | Next |
+| 10 | Projects: members, Kanban, milestones and timeline, Jira link, health and AI report | Done |
+| 11 | Planning from the research paper: capacity and load, who-should-take-it score, my plan, leave handover, miss rate | **Done** |
+| 12 | Slack and Microsoft Teams: notifications, digests, messages into tasks, assistant in Slack | Next |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
@@ -192,7 +193,7 @@ The **Assistant** page answers plain questions like "what's due this week?", "wh
 3. If Ollama isn't running and a Gemini key is set, CommitmentOS uses Gemini instead (`AI_FALLBACK_TO_GEMINI=true`); set it to `false` to never send anything to Google.
 HR's **Integrations** page shows which AI is used, whether Ollama is running and whether the model is installed.
 
-**LangGraph pipeline.** Email (and, in Phase 11, Slack and Teams messages) goes through a small LangGraph graph: *triage* skips mailing lists, bulk mail and automated senders without calling the AI → *extract* (one AI call) → *validate* (every date, time and field checked) → *dedupe* (drops tasks you already have open).
+**LangGraph pipeline.** Email (and, in Phase 12, Slack and Teams messages) goes through a small LangGraph graph: *triage* skips mailing lists, bulk mail and automated senders without calling the AI → *extract* (one AI call) → *validate* (every date, time and field checked) → *dedupe* (drops tasks you already have open).
 
 **n8n.** Every notification (task assigned, reminders, leave decisions, meetings…) is also sent as an event to n8n, and n8n can create tasks.
 1. Run n8n without Docker: `npx n8n` (Node.js 20+). It opens at http://localhost:5678. To check event signatures in a Code node, start it with `set NODE_FUNCTION_ALLOW_BUILTIN=crypto` first (PowerShell: `$env:NODE_FUNCTION_ALLOW_BUILTIN="crypto"`).
@@ -214,6 +215,25 @@ Team leads, managers and HR create projects from **Projects → New project**: n
 - **Health.** Green, amber or red from: late milestones, end date passed, overdue tasks (Jira too), blocked tasks, tasks with no one, members with too much open work, milestones due this week.
 - **AI report.** **Write report** on *Health & report* writes this week's status (headline, done, next, risks, decisions needed) from the board, milestones and Jira, with Gemini or Ollama. The last 10 are kept.
 - Team leads and managers see projects owned by them or by people they manage; members see projects they're in; HR sees all. A **My projects** card is on the dashboard.
+
+## Planning (Phase 11, from the research paper)
+
+The **Planning** page puts the paper's planning core into the app. It is plain Python with no AI calls (`backend/app/planning.py`), so every number can be checked.
+
+| Paper | In the app |
+|---|---|
+| Eq. 1, unified commitment | Every task, from Gmail, Jira, a lead, a project, n8n or typed in, has an owner, requester, source, due date, effort in hours (ĥ) and skill (k). Effort: the task's own estimate, else Jira story points × `HOURS_PER_POINT`, else a default. The AI also guesses effort for tasks it finds in email. |
+| Eq. 2, capacity | Cap = H × working days − leave hours. H = working hours minus lunch (8 h by default). Weekends and HR's holidays are not working days. |
+| Eq. 3, load | Load = (open work + meeting hours) ÷ Cap. Meetings come from Google Calendar and meetings booked here, inside working hours only. Over 100% means more is promised than the time holds. |
+| Eq. 4, delegation score | S = w₁·skill + w₂·free of meetings/leave + w₃·spare capacity + w₄·on-time record. Weights from the paper's tuning by default (0.40, 0.10, 0.50, 0.00); `DELEGATION_WEIGHTS=default` uses (0.40, 0.25, 0.25, 0.10). |
+| Eq. 5, reliability | (on-time + 4) ÷ (finished + 5) over 90 days, so a newcomer starts at 0.8. |
+| Eq. 6 and the other measures | Share finished late and average days late (90 days), share of people overbooked this week, spread of load (coefficient of variation). |
+| Algorithm 1, leave handover | When leave is approved, work that can't be finished before it starts and is due no later than two days after the person returns is listed for the approver, with the best-scoring colleague (+0.5 h for the handover). Nothing moves until the approver presses **Hand over**. Jira items are reassigned in Jira. |
+| Sec. IV-E, planner | **My plan** places your open work into free time: earliest due date first, a task is placed only if all of it fits before its due date (so one impossible task can't push others out), then the rest is placed and marked late. At most `DAILY_FOCUS_CAP_HOURS` of task work a day, around meetings, lunch and leave. |
+
+- **Team load** (leads, managers, HR): hours only, never event titles. Click a person's skills to set them (0 = none, 1 = expert).
+- **Who should take it?** and **Who fits best?** on Delegate rank your team with the score and say why for each person.
+- The assistant can answer "plan my week", "how loaded is my team?" and "who should take the API task?".
 
 ## Security in Phase 1
 

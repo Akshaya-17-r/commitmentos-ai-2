@@ -126,6 +126,7 @@ def new_task(user_id: str, t: dict, source: str, email: dict | None = None) -> d
         "kind": t.get("kind") or "task", "priority": t.get("priority") or "medium",
         "due_date": t.get("due_date"), "due_time": t.get("due_time"), "asked_by": t.get("asked_by"),
         "status": "open", "source": source, "created_at": now, "updated_at": now, "completed_at": None,
+        "estimate_hours": t.get("estimate_hours"), "skill": (t.get("skill") or "").strip().lower() or None,
     }
     if email:
         doc.update(email_id=email["_id"], email_subject=email["subject"], email_from=email["from_name"],

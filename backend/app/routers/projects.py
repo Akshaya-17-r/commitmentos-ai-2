@@ -69,6 +69,8 @@ class PTaskIn(BaseModel):
     priority: Priority = "medium"
     milestone_id: str | None = None
     column: Column = "todo"
+    estimate_hours: float | None = Field(default=None, gt=0, le=200)
+    skill: str | None = Field(default=None, max_length=40)
 
 
 class PTaskPatch(BaseModel):
@@ -81,6 +83,8 @@ class PTaskPatch(BaseModel):
     priority: Priority | None = None
     milestone_id: str | None = None
     column: Column | None = None
+    estimate_hours: float | None = Field(default=None, gt=0, le=200)
+    skill: str | None = Field(default=None, max_length=40)
 
 
 class MilestoneIn(BaseModel):
@@ -310,7 +314,8 @@ def add_task(pid: str, body: PTaskIn, user: dict = Depends(ready_user)) -> dict:
     _assignee_ok(p, body.assignee_id)
     _ms_ok(pid, body.milestone_id)
     doc = new_task(body.assignee_id, {"title": body.title.strip(), "details": body.details.strip(), "priority": body.priority,
-                                      "due_date": body.due_date.isoformat() if body.due_date else None}, source="project")
+                                      "due_date": body.due_date.isoformat() if body.due_date else None,
+                                      "estimate_hours": body.estimate_hours, "skill": body.skill}, source="project")
     doc.update(project_id=pid, project_name=p["name"], board_column=body.column, status=COL_TO_STATUS[body.column], milestone_id=body.milestone_id,
                created_by=user["_id"], completed_at=datetime.now(timezone.utc) if body.column == "done" else None)
     db.tasks.insert_one(doc)
@@ -328,6 +333,10 @@ def move_task(pid: str, tid: str, body: PTaskPatch, user: dict = Depends(ready_u
     if not t:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found.")
     upd: dict = {"updated_at": datetime.now(timezone.utc)}
+    if "estimate_hours" in body.model_fields_set:
+        upd["estimate_hours"] = body.estimate_hours
+    if "skill" in body.model_fields_set:
+        upd["skill"] = (body.skill or "").strip().lower() or None
     for k in ("title", "details", "priority"):
         if (v := getattr(body, k)) is not None:
             upd[k] = v.strip() if isinstance(v, str) else v

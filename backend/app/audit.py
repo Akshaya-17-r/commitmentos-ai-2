@@ -36,6 +36,8 @@ LABELS = {
     "jira_match": "Matched a Jira person",
     "automation_task": "Task added by an automation",
     "project_created": "Created a project",
+    "skills_updated": "Set skills",
+    "task_handed_over": "Handed over a task",
 }
 
 
