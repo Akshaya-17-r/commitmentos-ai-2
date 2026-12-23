@@ -9,7 +9,7 @@ import { Badge, Button, Card, CardBody, CardHeader } from "@/components/ui";
 
 interface ChatMe {
   slack: { available: boolean; found: boolean; on: boolean; commands: boolean };
-  teams: { messages: boolean; reading: boolean; on: boolean; connected: boolean; account: string | null; last_sync: string | null; last_error: string | null };
+  teams: { messages: boolean; reading: boolean; on: boolean; connected: boolean; account: string | null; last_sync: string | null; last_error: string | null; features: string[]; offered: string[] };
 }
 
 function Toggle({ on, label, onChange, disabled }: { on: boolean; label: string; onChange: (v: boolean) => void; disabled?: boolean }) {
@@ -65,18 +65,19 @@ export default function ChatSettings() {
         )}
         {(d.teams.messages || d.teams.reading) && (
           <div className="space-y-2">
-            <div className="flex items-center gap-2 font-medium">Microsoft Teams {d.teams.connected && <Badge tone="success">Connected</Badge>}</div>
-            <Toggle on={d.teams.on} label="Send my notifications and read my chats" onChange={(v) => prefs.mutate({ teams: v })} disabled={prefs.isPending} />
+            <div className="flex items-center gap-2 font-medium">Microsoft 365 {d.teams.connected && <Badge tone="success">Connected</Badge>}</div>
+            <Toggle on={d.teams.on} label="Send my notifications to Teams and read what I allowed" onChange={(v) => prefs.mutate({ teams: v })} disabled={prefs.isPending} />
             {d.teams.reading && (d.teams.connected ? (
               <div className="space-y-2 text-sm">
-                <p className="text-muted">Signed in as {d.teams.account}. Messages others send you in Teams chats become tasks. Last read {d.teams.last_sync ? fmtDateTime(d.teams.last_sync) : "not yet"}.</p>
+                <p className="text-muted">Signed in as {d.teams.account}. Reading: {d.teams.features.map((f) => ({ chat: "Teams chats", mail: "Outlook mail", calendar: "Outlook calendar" } as Record<string, string>)[f]).join(", ") || "nothing"}. Last read {d.teams.last_sync ? fmtDateTime(d.teams.last_sync) : "not yet"}.</p>
+                {d.teams.offered.some((f) => !d.teams.features.includes(f)) && <p className="text-xs text-warning">HR switched on more since you connected. Disconnect and connect again to allow it.</p>}
                 {d.teams.last_error && <p className="text-danger">{d.teams.last_error}</p>}
                 <div className="flex gap-2"><Button size="sm" variant="outline" onClick={() => sync.mutate()} loading={sync.isPending}><RefreshCw />Read now</Button>
                   <Button size="sm" variant="ghost" onClick={() => disconnect.mutate()}>Disconnect</Button></div>
               </div>
             ) : (
-              <div className="space-y-2 text-sm"><p className="text-muted">Sign in with Microsoft so the AI can read new messages others send you in Teams chats (read only).</p>
-                <Button size="sm" onClick={() => connect.mutate()} loading={connect.isPending}>Connect Teams</Button></div>
+              <div className="space-y-2 text-sm"><p className="text-muted">Sign in with Microsoft so the AI can read (never change) your {d.teams.offered.map((f) => ({ chat: "Teams chats", mail: "Outlook mail", calendar: "Outlook calendar" } as Record<string, string>)[f]).join(", ")}. Mail and chats become tasks; calendar busy time counts in planning and meetings.</p>
+                <Button size="sm" onClick={() => connect.mutate()} loading={connect.isPending}>Connect Microsoft 365</Button></div>
             ))}
             {d.teams.messages && <p className="text-xs text-muted">Notifications reach you through your company's Teams Workflow.</p>}
           </div>

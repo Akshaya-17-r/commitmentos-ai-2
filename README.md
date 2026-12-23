@@ -18,7 +18,8 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 | 12 | Slack and Microsoft Teams: notifications with buttons, daily digest, chat messages into tasks, assistant in Slack | Done |
 | 13 | Go live: one-click check of every real connection (`check.bat`, Integrations page) | Done |
 | 14 | Timesheets: weekly hours, submit and approve, planned vs actual effort | Done |
-| 15 | Reports: weekly trends, people, sprints, Excel and PDF export | **Done** |
+| 15 | Reports: weekly trends, people, sprints, Excel and PDF export | Done |
+| 16 | More integrations: Outlook mail and calendar, Zoom links, Google Drive, Notion | **Done** |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
@@ -286,6 +287,18 @@ People are matched by **work email** (Slack profile email = CommitmentOS email).
 - Load is recorded once a day for everyone from the day this phase is installed, so that line starts then. Everything else covers the whole history.
 - A people table, where work came from (email, Jira, Slack…), and Jira sprint progress.
 - **Excel**: Summary, Weekly (with charts), People, Sprints and Sources sheets. **PDF**: one page with the key numbers, two charts and the people table.
+
+## More integrations (Phase 16)
+
+| | What it does | Set up (keys go in `backend\.env` only) |
+|---|---|---|
+| **Outlook mail** | New inbox mail goes through the same AI pipeline as Gmail and becomes tasks | Same Microsoft app as Teams. Add **Mail.Read** under API permissions. `MS_FEATURES` must include `mail`. |
+| **Outlook calendar** | Busy time counts in load, planning and the meeting finder; events show on Calendar (titles stay private) | Add **Calendars.Read**. `MS_FEATURES` must include `calendar`. |
+| **Zoom** | Choose "Zoom" as the video call when booking a meeting; the link goes in the invite and is cancelled with the meeting | Zoom App Marketplace → **Develop → Build App → Server-to-Server OAuth**, scope `meeting:write:meeting:admin`, activate. Put Account ID, Client ID and Client Secret in `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET`. Optional `ZOOM_HOST` = host's Zoom email. |
+| **Google Drive** | **Save to Drive** on Reports makes a Google Sheet (or PDF) in your Drive | Google Cloud → enable the **Google Drive API**. People who connected Google before must reconnect once and tick Drive. The app can only see files it created (`drive.file`). |
+| **Notion** | **Send to Notion** on Reports and on a project's *Health & report* tab creates a new page | notion.so/profile/integrations → **New integration** → copy the secret into `NOTION_TOKEN`. Open the parent page → ••• → **Connections** → add it. Put the page link or ID in `NOTION_PARENT_PAGE_ID`. |
+
+`MS_FEATURES` (default `chat,mail,calendar`) decides what Microsoft sign-in asks for. People who connected before a feature was added see a note on **My profile** asking them to reconnect. **Check all connections** (and `check.bat`) also checks Zoom and Notion.
 
 ## Security in Phase 1
 

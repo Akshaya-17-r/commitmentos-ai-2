@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { BarChart3, Download, FileText, Users } from "lucide-react";
-import { get } from "@/lib/api";
+import { get, post } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn, fmtDate } from "@/lib/utils";
 import { Badge, Card, CardBody, CardHeader, Empty, PageHeader, Select, Spinner } from "@/components/ui";
@@ -38,6 +39,12 @@ export default function ReportsPage() {
   const q = useQuery({ queryKey: ["report", weeks, who], queryFn: () => get<Report>(`/reports?weeks=${weeks}${who ? `&user_id=${who}` : ""}`) });
   const team = useQuery({ queryKey: ["report-people"], queryFn: () => get<Report>(`/reports?weeks=2`), enabled: !!user && user.role !== "employee" });
   const qs = `weeks=${weeks}${who ? `&user_id=${who}` : ""}`;
+  const extras = useQuery({ queryKey: ["extras"], queryFn: () => get<{ notion: boolean; drive_enabled: boolean; drive_allowed: boolean }>("/integrations/available") });
+  const share = useMutation({
+    mutationFn: (to: "drive" | "notion") => post<{ url: string | null; name?: string }>(`/reports/${to}`, { weeks, user_id: who || null, format: "sheet" }),
+    onSuccess: (r, to) => { toast.success(to === "drive" ? "Saved to your Google Drive as a Google Sheet." : "Sent to Notion."); if (r.url) window.open(r.url, "_blank", "noopener"); },
+    onError: (e) => toast.error((e as Error).message),
+  });
   const r = q.data;
   const data = r?.series.map((w) => ({ ...w, label: short(w.week), miss: w.miss_rate == null ? null : Math.round(w.miss_rate * 100), load: w.load_avg == null ? null : Math.round(w.load_avg * 100) })) || [];
   return (
@@ -48,6 +55,9 @@ export default function ReportsPage() {
           <Select aria-label="Period" value={String(weeks)} onChange={(e) => setWeeks(+e.target.value)} className="h-9 w-36"><option value="4">4 weeks</option><option value="12">12 weeks</option><option value="26">6 months</option><option value="52">1 year</option></Select>
           <a href={`/api/reports/export.xlsx?${qs}`} className="inline-flex h-9 items-center gap-1.5 rounded-md border bg-surface px-3 text-sm font-medium hover:bg-surface-2"><Download className="size-4" />Excel</a>
           <a href={`/api/reports/export.pdf?${qs}`} className="inline-flex h-9 items-center gap-1.5 rounded-md border bg-surface px-3 text-sm font-medium hover:bg-surface-2"><FileText className="size-4" />PDF</a>
+          {extras.data?.drive_enabled && <button onClick={() => share.mutate("drive")} disabled={share.isPending} title={extras.data.drive_allowed ? "" : "Reconnect Google on the Email page and allow Drive first"}
+            className="inline-flex h-9 items-center gap-1.5 rounded-md border bg-surface px-3 text-sm font-medium hover:bg-surface-2 disabled:opacity-60">Save to Drive</button>}
+          {extras.data?.notion && <button onClick={() => share.mutate("notion")} disabled={share.isPending} className="inline-flex h-9 items-center gap-1.5 rounded-md border bg-surface px-3 text-sm font-medium hover:bg-surface-2 disabled:opacity-60">Send to Notion</button>}
         </div>} />
       {q.isLoading || !r ? <Spinner /> : (
         <div className="space-y-6">

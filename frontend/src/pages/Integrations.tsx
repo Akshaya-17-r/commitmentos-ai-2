@@ -11,6 +11,7 @@ interface St {
   jira: { configured: boolean; last_sync_at: string | null; last_error: string | null };
   n8n: { webhook: boolean; signed: boolean; intake: boolean; deliveries: { event: string; at: string; status: number | null; error: string | null }[] };
   slack?: { configured: boolean; socket: boolean; connected: boolean | null; digest_channel: string | null; read_channels: string[]; last_error: string | null; matched_people: number };
+  more?: { zoom: boolean; notion: boolean; drive: boolean; outlook: boolean; ms_features: string };
   teams?: { webhook: boolean; graph: boolean; connected_people: number; last_error: string | null; last_post_at: string | null };
 }
 
@@ -88,6 +89,17 @@ export default function IntegrationsPage() {
           </Card>
         )}
         {(slack?.configured || teams?.webhook) && <ChatTest />}
+        {q.data?.more && (
+          <Card>
+            <CardHeader title="More integrations" icon={Cable} />
+            <CardBody className="space-y-2">
+              <Ok ok={q.data.more.outlook}>{q.data.more.outlook ? `Microsoft sign-in reads: ${q.data.more.ms_features.replace(/,/g, ", ")}` : "Outlook mail and calendar: add the Microsoft app (MS_CLIENT_ID/SECRET) and MS_FEATURES"}</Ok>
+              <Ok ok={q.data.more.zoom}>{q.data.more.zoom ? "Zoom links can be added to meetings" : "Zoom: add ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET"}</Ok>
+              <Ok ok={q.data.more.drive}>{q.data.more.drive ? "People can save reports to their Google Drive (they allow Drive when connecting Google)" : "Google Drive: needs Google sign-in set up"}</Ok>
+              <Ok ok={q.data.more.notion}>{q.data.more.notion ? "Reports and project status can be sent to Notion" : "Notion: add NOTION_TOKEN and NOTION_PARENT_PAGE_ID"}</Ok>
+            </CardBody>
+          </Card>
+        )}
         {teams && (
           <Card>
             <CardHeader title="Microsoft Teams" icon={Cable} />
