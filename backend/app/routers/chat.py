@@ -29,7 +29,9 @@ def _me(user: dict) -> dict:
         "slack": {"available": s.slack_configured, "found": bool(user.get("slack_id")), "on": prefs.get("slack", True),
                   "commands": s.slack_socket},
         "teams": {"messages": bool(s.teams_workflow_url), "reading": s.teams_graph_configured, "on": prefs.get("teams", True),
-                  "connected": bool(acct), "account": acct.get("email"), "last_sync": acct.get("last_sync"), "last_error": acct.get("last_error")},
+                  "connected": bool(acct), "account": acct.get("email"), "last_sync": acct.get("last_sync"), "last_error": acct.get("last_error"),
+                  "features": [f for f in ("chat", "mail", "calendar") if acct and teams.granted(acct, f)],
+                  "offered": [f.strip() for f in s.ms_features.split(",") if f.strip() in teams.FEATURE_SCOPES]},
     }
 
 
@@ -93,6 +95,7 @@ def teams_callback(request: Request, background: BackgroundTasks, state: str = "
     user = db.users.find_one({"_id": saved["user_id"]})
     db.teams_accounts.update_one({"_id": saved["user_id"]}, {"$set": {
         "ms_user_id": me["id"], "email": me.get("mail") or me.get("userPrincipalName"), "refresh_token": encrypt(tok["refresh_token"]),
+        "scopes": tok.get("scope", ""), "mail_synced_at": None,
         "connected_at": datetime.now(timezone.utc), "last_error": None}}, upsert=True)
     audit.record("teams_connected", request, actor=user, target=user, detail=me.get("mail") or me.get("userPrincipalName"))
     background.add_task(teams.sync_user, user)

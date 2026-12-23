@@ -11,6 +11,7 @@ interface St {
   jira: { configured: boolean; last_sync_at: string | null; last_error: string | null };
   n8n: { webhook: boolean; signed: boolean; intake: boolean; deliveries: { event: string; at: string; status: number | null; error: string | null }[] };
   slack?: { configured: boolean; socket: boolean; connected: boolean | null; digest_channel: string | null; read_channels: string[]; last_error: string | null; matched_people: number };
+  more?: { zoom: boolean; notion: boolean; drive: boolean; outlook: boolean; ms_features: string };
   teams?: { webhook: boolean; graph: boolean; connected_people: number; last_error: string | null; last_post_at: string | null };
 }
 
@@ -27,6 +28,7 @@ export default function IntegrationsPage() {
   return (
     <div>
       <PageHeader title="Integrations" description="What CommitmentOS is connected to. Keys live only in backend/.env on this computer; change them there and restart." action={<Button variant="outline" onClick={() => q.refetch()}><RefreshCw />Check again</Button>} />
+      <CheckAll />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader title="AI" icon={Bot} description={ai.provider === "ollama" ? "Local model through Ollama: email text never leaves this computer." : "Google Gemini."} />
@@ -87,6 +89,17 @@ export default function IntegrationsPage() {
           </Card>
         )}
         {(slack?.configured || teams?.webhook) && <ChatTest />}
+        {q.data?.more && (
+          <Card>
+            <CardHeader title="More integrations" icon={Cable} />
+            <CardBody className="space-y-2">
+              <Ok ok={q.data.more.outlook}>{q.data.more.outlook ? `Microsoft sign-in reads: ${q.data.more.ms_features.replace(/,/g, ", ")}` : "Outlook mail and calendar: add the Microsoft app (MS_CLIENT_ID/SECRET) and MS_FEATURES"}</Ok>
+              <Ok ok={q.data.more.zoom}>{q.data.more.zoom ? "Zoom links can be added to meetings" : "Zoom: add ZOOM_ACCOUNT_ID, ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET"}</Ok>
+              <Ok ok={q.data.more.drive}>{q.data.more.drive ? "People can save reports to their Google Drive (they allow Drive when connecting Google)" : "Google Drive: needs Google sign-in set up"}</Ok>
+              <Ok ok={q.data.more.notion}>{q.data.more.notion ? "Reports and project status can be sent to Notion" : "Notion: add NOTION_TOKEN and NOTION_PARENT_PAGE_ID"}</Ok>
+            </CardBody>
+          </Card>
+        )}
         {teams && (
           <Card>
             <CardHeader title="Microsoft Teams" icon={Cable} />
@@ -115,6 +128,38 @@ function ChatTest() {
         <Button variant="outline" onClick={() => send.mutate("test")} loading={send.isPending && send.variables === "test"}>Send me a test message</Button>
         <Button variant="outline" onClick={() => send.mutate("digest")} loading={send.isPending && send.variables === "digest"}>Post today's digest now</Button>
       </CardBody>
+    </Card>
+  );
+}
+
+
+interface Check { name: string; state: "ok" | "warn" | "fail" | "skip"; detail: string; fix: string | null; ms: number | null }
+
+function CheckAll() {
+  const run = useMutation({ mutationFn: () => post<{ at: string; summary: Record<string, number>; checks: Check[] }>("/integrations/check"), onError: (e) => toast.error((e as Error).message) });
+  const tone = { ok: "success", warn: "warning", fail: "danger", skip: "neutral" } as const;
+  const label = { ok: "Works", warn: "Look at this", fail: "Not working", skip: "Not set up" };
+  const r = run.data;
+  return (
+    <Card className="mb-6">
+      <CardHeader title="Check all connections" icon={CheckCircle2}
+        description="Makes one small real call to each service and says exactly what answered. Teams and Slack messages aren't sent here; use the test buttons below for that."
+        action={<Button onClick={() => run.mutate()} loading={run.isPending}><RefreshCw />{r ? "Check again" : "Check now"}</Button>} />
+      {r && (
+        <>
+          <div className="flex flex-wrap gap-2 px-5 pt-3 text-sm">
+            <Badge tone="success">{r.summary.ok} working</Badge>{r.summary.warn > 0 && <Badge tone="warning">{r.summary.warn} to look at</Badge>}
+            {r.summary.fail > 0 && <Badge tone="danger">{r.summary.fail} not working</Badge>}{r.summary.skip > 0 && <Badge tone="neutral">{r.summary.skip} not set up</Badge>}
+            <span className="text-xs text-muted">Checked {fmtDateTime(r.at)} · also saved to backend\connection-report.json</span>
+          </div>
+          <ul className="divide-y">{r.checks.map((c, i) => (
+            <li key={i} className="flex items-start gap-3 px-5 py-3 text-sm">
+              <Badge tone={tone[c.state]}>{label[c.state]}</Badge>
+              <div className="min-w-0 flex-1"><div className="font-medium">{c.name}{c.ms != null && <span className="ml-2 text-xs font-normal text-muted">{c.ms < 1000 ? `${c.ms} ms` : `${(c.ms / 1000).toFixed(1)} s`}</span>}</div>
+                <div className="text-muted">{c.detail}</div>{c.fix && c.state !== "ok" && <div className="mt-0.5 text-xs">Fix: {c.fix}</div>}</div>
+            </li>))}</ul>
+        </>
+      )}
     </Card>
   );
 }

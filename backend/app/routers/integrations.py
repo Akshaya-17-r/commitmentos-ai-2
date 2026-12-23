@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 from .. import slack, teams, ai, audit, events, notify
 from ..config import get_settings
 from ..db import get_db
-from ..deps import csrf_guard, require_roles
+from ..deps import ready_user, csrf_guard, require_roles
 from ..mailsync import new_task
 from ..models import iso
 from .tasks import _TIME, Kind, Priority, public_task
@@ -34,9 +34,29 @@ def integrations_status(user: dict = Depends(hr_only)) -> dict:
         "slack": {"configured": s.slack_configured, "socket": s.slack_socket, "connected": slack.status["connected"],
                   "digest_channel": s.slack_digest_channel or None, "read_channels": sorted(slack.read_channels()),
                   "last_error": slack.status["last_error"], "matched_people": db.users.count_documents({"slack_id": {"$nin": [None, ""]}, "active": True})},
+        "more": {"zoom": bool(s.zoom_account_id and s.zoom_client_id and s.zoom_client_secret), "notion": bool(s.notion_token and s.notion_parent_page_id),
+                 "drive": s.google_drive_enabled and s.gmail_configured, "outlook": s.teams_graph_configured and any(f in s.ms_features for f in ("mail", "calendar")),
+                 "ms_features": s.ms_features},
         "teams": {"webhook": bool(s.teams_workflow_url), "graph": s.teams_graph_configured, "connected_people": db.teams_accounts.count_documents({}),
                   "last_error": teams.status["last_error"], "last_post_at": teams.status["last_post_at"]},
     }
+
+
+@router.get("/available")
+def available(user: dict = Depends(ready_user)) -> dict:
+    """Which optional extras are switched on, so the app only offers what works. No details or keys."""
+    from .. import google, notion, zoom
+    s = get_settings()
+    acct = get_db().gmail_accounts.find_one({"user_id": user["_id"]}, {"scopes": 1}) or {}
+    return {"zoom": zoom.configured(), "notion": notion.configured(), "drive_enabled": s.google_drive_enabled and s.gmail_configured,
+            "drive_allowed": google.DRIVE_SCOPE in (acct.get("scopes") or [])}
+
+
+@router.post("/check", dependencies=[Depends(csrf_guard)])
+def check_all(user: dict = Depends(hr_only)) -> dict:
+    """One small real call to every service; also saved to backend/connection-report.json (no secrets)."""
+    from .. import doctor
+    return doctor.run()
 
 
 @router.post("/n8n/test", dependencies=[Depends(csrf_guard)])

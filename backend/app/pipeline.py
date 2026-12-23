@@ -41,7 +41,7 @@ def triage(state: State) -> State:
     m = state["message"]
     if m.get("bulk"):
         return {"skip_reason": "bulk", "result": {"is_work": False, "category": "newsletter_or_promo", "summary": "Mailing-list or bulk mail.", "tasks": []}}
-    if AUTOMATED.match(m.get("from_email") or "") and m.get("source", "gmail") == "gmail":
+    if AUTOMATED.match(m.get("from_email") or "") and m.get("source", "gmail") in ("gmail", "outlook"):
         return {"skip_reason": "automated", "result": {"is_work": False, "category": "fyi", "summary": "Automated notification.", "tasks": []}}
     if len((m.get("body") or m.get("snippet") or "").strip()) < 3 and len(m.get("subject") or "") < 3:
         return {"skip_reason": "empty", "result": {"is_work": False, "category": "other", "summary": "Empty message.", "tasks": []}}
@@ -53,7 +53,7 @@ def extract(state: State) -> State:
     s = get_settings()
     tz = ZoneInfo(s.timezone)
     now = datetime.now(tz)
-    source = {"gmail": "email", "slack": "Slack message", "teams": "Microsoft Teams message"}.get(m.get("source", "gmail"), "message")
+    source = {"gmail": "email", "outlook": "email", "slack": "Slack message", "teams": "Microsoft Teams message"}.get(m.get("source", "gmail"), "message")
     prompt = ai.PROMPT.replace("Read the email between the markers", f"Read the {source} between the markers").format(
         reader=reader["name"], reader_email=reader["email"], today=now.date().isoformat(), weekday=now.strftime("%A"), tz=s.timezone,
         sender=f'{m.get("from_name") or ""} <{m.get("from_email") or ""}>', to=m.get("to", ""), cc=m.get("cc", ""),
