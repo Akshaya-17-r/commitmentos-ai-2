@@ -23,6 +23,7 @@ REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
 GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"  # Phase 16: only files this app creates, never the rest of Drive
 SCOPES = f"{GMAIL_SCOPE} {CALENDAR_SCOPE}"
 CAL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 
@@ -57,7 +58,7 @@ def auth_url(state: str, login_hint: str | None = None) -> str:
     s = get_settings()
     params = {
         "client_id": s.google_client_id, "redirect_uri": s.google_redirect_uri, "response_type": "code",
-        "scope": SCOPES, "access_type": "offline", "prompt": "consent", "include_granted_scopes": "true", "state": state,
+        "scope": SCOPES + (f" {DRIVE_SCOPE}" if s.google_drive_enabled else ""), "access_type": "offline", "prompt": "consent", "include_granted_scopes": "true", "state": state,
     }
     if login_hint:
         params["login_hint"] = login_hint
@@ -238,3 +239,22 @@ def patch_event(token: str, event_id: str, body: dict) -> dict:
 
 def delete_event(token: str, event_id: str, send_updates: bool = False) -> None:
     _cal("DELETE", token, f"/{event_id}", None, {"sendUpdates": "all"} if send_updates else None)
+
+
+def drive_upload(token: str, name: str, data: bytes, mime: str, convert_to: str | None = None) -> dict:
+    """Upload one file to the person's Drive (drive.file scope). With `convert_to`, Google converts it,
+    e.g. an .xlsx into a Google Sheet. Returns id, name and the link to open it."""
+    import json as _json
+    import uuid as _uuid
+    meta = {"name": name, **({"mimeType": convert_to} if convert_to else {})}
+    boundary = _uuid.uuid4().hex
+    body = (f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{_json.dumps(meta)}\r\n"
+            f"--{boundary}\r\nContent-Type: {mime}\r\n\r\n").encode() + data + f"\r\n--{boundary}--".encode()
+    with _client() as c:
+        r = c.post("https://www.googleapis.com/upload/drive/v3/files", params={"uploadType": "multipart", "fields": "id,name,webViewLink"},
+                   content=body, headers={"Authorization": f"Bearer {token}", "Content-Type": f"multipart/related; boundary={boundary}"})
+    if r.status_code == 403:
+        raise GoogleError("Google Drive isn't allowed. On the Email page, disconnect Google and connect again, ticking Drive.")
+    if r.status_code >= 300:
+        raise GoogleError(f"Google Drive didn't take the file ({_google_reason(r)}).")
+    return r.json()

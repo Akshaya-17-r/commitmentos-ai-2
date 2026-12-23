@@ -267,6 +267,7 @@ def teams_on(monkeypatch):
     monkeypatch.setattr(s, "teams_workflow_url", "https://flow.example.com/hook")
     monkeypatch.setattr(s, "ms_client_id", "ms-client")
     monkeypatch.setattr(s, "ms_client_secret", "ms-secret")
+    monkeypatch.setattr(s, "ms_features", "chat")  # Phase 12 covers chats; Outlook is tested in Phase 16
     monkeypatch.setattr(teams, "sync_mode", True)
     fake = FakeMicrosoft()
     monkeypatch.setattr(teams, "transport", httpx.MockTransport(fake))

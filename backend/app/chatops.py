@@ -87,6 +87,10 @@ def act(user: dict, action: str) -> str:
             from .routers.leave import DecideIn, decide
             r = decide(ref, DecideIn(approve=kind == "cos_leave_approve"), None, user)
             return f"{'Approved' if kind == 'cos_leave_approve' else 'Declined'}: {r['name']}, {r['type_label'].lower()} {r['start_date']} to {r['end_date']}."
+        if kind == "cos_ts_approve":
+            from .routers.timesheets import DecideIn as TsDecide, decide as ts_decide
+            r = ts_decide(ref, TsDecide(approve=True), None, user)
+            return f"Approved: {r['name']}'s timesheet for the week of {r['week']}."
         if kind in ("cos_handover_ok", "cos_handover_keep"):
             from .routers.planning import HandoverDecideIn, decide_handover
             r = decide_handover(ref, HandoverDecideIn(approve=kind == "cos_handover_ok"), None, user)["handover"]

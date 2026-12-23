@@ -63,6 +63,11 @@ def run_once() -> dict:
         if owner:
             sent["leave_waiting"] += notify.send(lv.get("approver_id"), "leave_waiting", f"{owner['name']}'s leave request is waiting for you",
                                                  f"{lv['start_date']} to {lv['end_date']}", "/leave", key=f"leave-wait:{lv['_id']}")
+    try:  # once a day: store everyone's load for the Reports trend (Phase 15)
+        from .routers.reports import snapshot_loads
+        snapshot_loads()
+    except Exception:  # noqa: BLE001 - a report snapshot must never stop reminders
+        pass
     return sent
 
 

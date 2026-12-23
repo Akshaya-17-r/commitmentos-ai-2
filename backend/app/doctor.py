@@ -16,7 +16,7 @@ from pathlib import Path
 import httpx
 from cryptography.fernet import Fernet
 
-from . import ai, events, google, jira, slack, teams
+from . import ai, events, google, jira, notion, slack, teams, zoom
 from .config import get_settings
 from .db import get_db
 
@@ -167,7 +167,7 @@ def check_slack() -> list[dict]:
     for label, chans in (("digest channel", [s.slack_digest_channel] if s.slack_digest_channel else []), ("reading channels", sorted(slack.read_channels()))):
         for ch in chans:
             try:
-                info = slack.call("conversations.info", form={"channel": ch})["channel"]
+                info = slack.call("conversations.info", form={"channel": ch}).get("channel") or {}
                 if not info.get("is_member"):
                     out.append(_r(f"Slack · {label}", "fail", f"The bot isn't in #{info.get('name')}.", f"In Slack, open #{info.get('name')} and type: /invite @CommitmentOS"))
                 else:
@@ -238,12 +238,50 @@ def check_n8n() -> dict:
     return _r("n8n", "ok", "n8n accepted a signed test event.", None if s.n8n_secret else "Set N8N_SECRET so n8n can check events are real.", ms)
 
 
+def check_zoom() -> dict:
+    if not zoom.configured():
+        return _r("Zoom", "skip", "ZOOM_ACCOUNT_ID / ZOOM_CLIENT_ID / ZOOM_CLIENT_SECRET are not set.", "See README → More integrations → Zoom.")
+    zoom._token.update(value=None, until=0)  # noqa: SLF001 - always ask Zoom afresh here
+    try:
+        _, ms = _timed(zoom.token)
+        return _r("Zoom", "ok", "Zoom accepts the app's credentials, so meetings can get Zoom links.", ms=ms)
+    except (zoom.ZoomError, httpx.HTTPError) as e:
+        return _r("Zoom", "fail", str(e), "In the Zoom App Marketplace, check the Server-to-Server OAuth app is activated.")
+
+
+def check_notion() -> dict:
+    s = get_settings()
+    if not notion.configured():
+        return _r("Notion", "skip", "NOTION_TOKEN / NOTION_PARENT_PAGE_ID are not set.", "See README → More integrations → Notion.")
+    try:
+        with httpx.Client(timeout=10, transport=notion.transport) as c:
+            r, ms = _timed(lambda: c.get(f"{notion.API}/pages/{notion.parent_id()}", headers={"Authorization": f"Bearer {s.notion_token}", "Notion-Version": notion.VERSION}))
+    except httpx.HTTPError as e:
+        return _r("Notion", "fail", f"Can't reach Notion: {type(e).__name__}.", None)
+    if r.status_code == 200:
+        return _r("Notion", "ok", "The integration can see the parent page, so reports and project status can be sent there.", ms=ms)
+    if r.status_code == 401:
+        return _r("Notion", "fail", "Notion didn't accept NOTION_TOKEN.", "Copy the Internal Integration Secret again from notion.so/profile/integrations.")
+    return _r("Notion", "fail", "The integration can't see the parent page.", "Open the page in Notion → ••• → Connections → add your integration; check NOTION_PARENT_PAGE_ID.")
+
+
+def _safe(name: str, fn) -> list[dict]:
+    """One check going wrong in an unexpected way is reported, never allowed to stop the others."""
+    try:
+        out = fn()
+        return out if isinstance(out, list) else [out]
+    except Exception as e:  # noqa: BLE001
+        return [_r(name, "fail", f"The check itself failed: {type(e).__name__}.", "Run check.bat and send the line it prints, or try again.")]
+
+
 def run(write: bool = True) -> dict:
-    checks = [check_config(), check_mongo()]
+    checks = _safe("Settings", check_config) + _safe("Database", check_mongo)
     if checks[1]["state"] == "ok":
-        checks += check_ai() + check_google() + [check_jira()] + check_slack() + check_teams() + [check_n8n()]
+        for name, fn in (("AI", check_ai), ("Google (Gmail + Calendar)", check_google), ("Jira", check_jira), ("Slack", check_slack),
+                         ("Teams", check_teams), ("n8n", check_n8n), ("Zoom", check_zoom), ("Notion", check_notion)):
+            checks += _safe(name, fn)
     count = {k: sum(1 for c in checks if c["state"] == k) for k in ("ok", "warn", "fail", "skip")}
-    report = {"at": datetime.now(timezone.utc).isoformat(), "app_version": "3.13.0", "summary": count, "checks": checks}
+    report = {"at": datetime.now(timezone.utc).isoformat(), "app_version": "3.16.0", "summary": count, "checks": checks}
     if write:
         REPORT.write_text(json.dumps(report, indent=2), encoding="utf-8")
     return report
