@@ -40,7 +40,7 @@ async def lifespan(app: FastAPI):
 
 def create_app() -> FastAPI:
     s = get_settings()
-    app = FastAPI(title=f"{s.app_name} API", version="3.12.0", lifespan=lifespan)
+    app = FastAPI(title=f"{s.app_name} API", version="3.13.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=[s.frontend_origin], allow_credentials=True,
                        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Requested-With", "X-CommitmentOS-Key"])
     app.include_router(auth.router)

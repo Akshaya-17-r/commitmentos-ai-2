@@ -114,7 +114,7 @@ export default function AppShell() {
           </NavLink>
         ))}
       </nav>
-      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 12 · Slack & Teams</div>
+      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 13 · Go live</div>
     </aside>
   );
 

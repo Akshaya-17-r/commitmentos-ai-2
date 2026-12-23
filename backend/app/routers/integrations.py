@@ -39,6 +39,13 @@ def integrations_status(user: dict = Depends(hr_only)) -> dict:
     }
 
 
+@router.post("/check", dependencies=[Depends(csrf_guard)])
+def check_all(user: dict = Depends(hr_only)) -> dict:
+    """One small real call to every service; also saved to backend/connection-report.json (no secrets)."""
+    from .. import doctor
+    return doctor.run()
+
+
 @router.post("/n8n/test", dependencies=[Depends(csrf_guard)])
 def n8n_test(user: dict = Depends(hr_only)) -> dict:
     if not get_settings().n8n_webhook_url:
