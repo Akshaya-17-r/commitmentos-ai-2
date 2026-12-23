@@ -227,7 +227,7 @@ def propose_handover(leave: dict, approver: dict) -> int:
         })
         made += 1
     notify.send(approver["_id"], "handover", f"{made} of {person['name']}'s tasks may need someone else while they're away",
-                f"Leave {leave['start_date']} to {leave['end_date']}. Nothing moves until you approve.", "/planning", key=f"handover:{leave['_id']}")
+                f"Leave {leave['start_date']} to {leave['end_date']}. Nothing moves until you approve each one.", "/planning", key=f"handover:{leave['_id']}")
     return made
 
 

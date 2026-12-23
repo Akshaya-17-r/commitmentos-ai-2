@@ -86,8 +86,9 @@ def public_task(t: dict) -> dict:
         "jira_key": t.get("jira_key"), "jira_url": t.get("jira_url"), "jira_status": t.get("jira_status"), "jira_sprint": t.get("jira_sprint"),
         "in_google_calendar": bool(t.get("google_event_id")), "calendar_link": t.get("calendar_link"),
         "calendar_conflicts": t.get("calendar_conflicts") or [],
-        "estimate_hours": t.get("estimate_hours"), "effort_hours": round(_planning.task_hours(t), 2), "skill": t.get("skill"),
+        "estimate_hours": t.get("estimate_hours"), "effort_hours": round(_planning.task_hours(t), 2), "skill": t.get("skill"), "logged_hours": t.get("logged_hours") or 0,
         "handed_over_from": t.get("handed_over_from_name"),
+        "chat": {"source": t["chat_source"], "from": t.get("chat_from"), "where": t.get("chat_where"), "link": t.get("chat_link")} if t.get("chat_source") else None,
     }
 
 

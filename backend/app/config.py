@@ -49,6 +49,40 @@ class Settings(BaseSettings):
     delegation_weights: str = "tuned"
     # Leave handover (Algorithm 1): propose moving work that can't be finished before leave.
     handover_enabled: bool = True
+
+    # Phase 16: Zoom links for meetings (Server-to-Server OAuth app, scope meeting:write:meeting:admin).
+    zoom_account_id: str = ""
+    zoom_client_id: str = ""
+    zoom_client_secret: str = ""
+    zoom_host: str = ""  # email of the Zoom user who hosts; empty = the app's owner
+    # Phase 16: Notion export (internal integration token; share the parent page with the integration).
+    notion_token: str = ""
+    notion_parent_page_id: str = ""
+    # Phase 16: what Microsoft sign-in may read: any of chat, mail, calendar (comma-separated).
+    ms_features: str = "chat,mail,calendar"
+    # Phase 16: let people save reports to Google Drive (adds the drive.file scope at Google sign-in).
+    google_drive_enabled: bool = True
+
+    # Where people open the app; used for links in Slack and Teams messages.
+    app_url: str = "http://localhost:5173"
+
+    # Phase 12: Slack. Bot token (xoxb-) for messages; app-level token (xapp-) for Socket Mode, which receives
+    # /commitment, buttons and messages over an outgoing connection, so no public URL is needed.
+    slack_bot_token: str = ""
+    slack_app_token: str = ""
+    slack_digest_channel: str = ""  # channel ID, e.g. C0123ABCD
+    slack_read_channels: str = ""  # comma-separated channel IDs whose messages the AI reads for tasks
+    slack_digest_time: str = "09:15"
+
+    # Phase 12: Microsoft Teams. A Teams Workflow (Power Automate) webhook posts cards to people and channels;
+    # Microsoft sign-in (Graph, delegated Chat.Read) lets each person turn their Teams chats into tasks.
+    teams_workflow_url: str = ""
+    teams_digest_channel_name: str = ""  # shown in the app only; the workflow decides where digests go
+    ms_client_id: str = ""
+    ms_client_secret: str = ""
+    ms_tenant: str = "organizations"
+    ms_redirect_uri: str = "http://localhost:5173/api/teams/callback"
+    teams_sync_minutes: int = 10
     # Phase 7: Jira Cloud. One account's API token that can see the projects to sync.
     jira_base_url: str = ""  # e.g. https://yourcompany.atlassian.net
     jira_email: str = ""
@@ -56,6 +90,18 @@ class Settings(BaseSettings):
     # Which issues to bring in (JQL). Default: open issues, plus anything finished in the last 14 days.
     jira_jql: str = "statusCategory != Done OR resolved >= -14d"
     jira_sync_minutes: int = 15
+
+    @property
+    def slack_configured(self) -> bool:
+        return self.slack_bot_token.startswith("xoxb-")
+
+    @property
+    def slack_socket(self) -> bool:
+        return self.slack_configured and self.slack_app_token.startswith("xapp-")
+
+    @property
+    def teams_graph_configured(self) -> bool:
+        return bool(self.ms_client_id and self.ms_client_secret and self.token_encryption_key)
 
     @property
     def jira_configured(self) -> bool:

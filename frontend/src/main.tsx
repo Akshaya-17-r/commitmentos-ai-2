@@ -25,6 +25,8 @@ import AssistantPage from "@/pages/Assistant";
 import IntegrationsPage from "@/pages/Integrations";
 import ProjectsPage, { ProjectPage } from "@/pages/Projects";
 import PlanningPage from "@/pages/Planning";
+import TimesheetsPage from "@/pages/Timesheets";
+import ReportsPage from "@/pages/Reports";
 
 if (localStorage.getItem("cos.theme") === "dark") document.documentElement.classList.add("dark");
 
@@ -59,6 +61,8 @@ createRoot(document.getElementById("root")!).render(
               <Route path="employees" element={<Protected roles={["hr"]}><EmployeesPage /></Protected>} />
               <Route path="projects" element={<ProjectsPage />} />
               <Route path="planning" element={<PlanningPage />} />
+              <Route path="timesheets" element={<TimesheetsPage />} />
+              <Route path="reports" element={<ReportsPage />} />
               <Route path="projects/:id" element={<ProjectPage />} />
               <Route path="integrations" element={<Protected roles={["hr"]}><IntegrationsPage /></Protected>} />
               <Route path="assistant" element={<AssistantPage />} />
