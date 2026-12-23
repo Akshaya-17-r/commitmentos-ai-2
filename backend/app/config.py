@@ -50,6 +50,14 @@ class Settings(BaseSettings):
     def jira_configured(self) -> bool:
         return bool(self.jira_base_url and self.jira_email and self.jira_api_token)
 
+    # Phase 9: n8n. Events go to this webhook (e.g. http://localhost:5678/webhook/commitmentos),
+    # signed with N8N_SECRET. n8n can create tasks by calling /api/integrations/tasks with N8N_INTAKE_KEY.
+    n8n_webhook_url: str = ""
+    n8n_secret: str = ""
+    n8n_intake_key: str = ""
+    # Jira issues with no assignee but a label like owner-meera-iyer go to the employee "Meera Iyer".
+    jira_owner_label_prefix: str = "owner-"
+
     # Time zone used to read "tomorrow", "Friday" and so on in emails.
     timezone: str = "Asia/Kolkata"
 
@@ -57,8 +65,17 @@ class Settings(BaseSettings):
     def gmail_configured(self) -> bool:
         return bool(self.google_client_id and self.google_client_secret and self.token_encryption_key)
 
+    # Which AI to use: "gemini" (Google, needs GEMINI_API_KEY) or "ollama" (runs on this computer).
+    ai_provider: str = "gemini"
+    ollama_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen3:8b"
+    # With AI_PROVIDER=ollama: use Gemini when Ollama isn't running (only if GEMINI_API_KEY is set).
+    ai_fallback_to_gemini: bool = True
+
     @property
     def ai_configured(self) -> bool:
+        if self.ai_provider.lower() == "ollama":
+            return True  # checked when used; the Integrations page shows if Ollama is running
         return bool(self.gemini_api_key)
 
 

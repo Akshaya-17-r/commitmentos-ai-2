@@ -69,6 +69,7 @@ export function TaskRow({ t, today, onEdit, compact, googleOn }: { t: Task; toda
           {t.kind !== "task" && <Badge>{KIND_LABEL[t.kind]}</Badge>}
           {!done && t.priority !== "medium" && <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority === "high" ? "High priority" : "Low priority"}</Badge>}
           {assigned && <span className="inline-flex items-center gap-1"><UserRound className="size-3" />From {t.assigned_by_name}</span>}
+          {t.source === "automation" && <span>From {(t as Task & { automation?: string }).automation || "an automation"}</span>}
           {fromJira && t.jira_url && <a href={t.jira_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded bg-info-soft px-1.5 py-0.5 font-medium text-info hover:underline">Jira · {t.jira_status}<ExternalLink className="size-3" /></a>}
           {t.status === "in_progress" && !fromJira && <Badge tone="info">In progress</Badge>}
           {t.status === "blocked" && <Badge tone="danger">Blocked</Badge>}

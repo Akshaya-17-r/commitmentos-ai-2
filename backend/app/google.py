@@ -150,6 +150,8 @@ def get_message(token: str, msg_id: str) -> dict:
         "to": headers.get("to", "")[:500], "cc": headers.get("cc", "")[:500],
         "received_at": received, "snippet": html.unescape(m.get("snippet", ""))[:400],
         "labels": m.get("labelIds", []), "body": body_text(m.get("payload", {}))[:8000],
+        # mailing lists and bulk senders: skipped before the AI (see pipeline.triage)
+        "bulk": "list-unsubscribe" in headers or headers.get("precedence", "").lower() in ("bulk", "list", "junk"),
     }
 
 

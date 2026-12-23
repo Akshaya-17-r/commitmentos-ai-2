@@ -60,6 +60,7 @@ def ensure_indexes(db: Database) -> None:
     db.jira_issues.create_index([("user_id", ASCENDING), ("sprint.state", ASCENDING)])
     db.jira_people.create_index([("account_id", ASCENDING)], unique=True)
     db.tasks.create_index([("source", ASCENDING), ("jira_key", ASCENDING)])
+    db.webhook_log.create_index([("at", DESCENDING)])
     # Phase 8
     db.assistant_actions.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
 

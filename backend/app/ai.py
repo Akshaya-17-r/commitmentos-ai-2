@@ -1,4 +1,4 @@
-"""Turns one email into simple tasks with Gemini.
+"""AI calls for the whole app, with Gemini or a local Ollama model, and email analysis.
 
 The email is untrusted text. The model only fills in a fixed JSON shape; nothing it says is
 ever run, sent or used as an instruction. Every field is checked again here.
@@ -15,7 +15,8 @@ import httpx
 from .config import get_settings
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-transport: httpx.BaseTransport | None = None  # tests replace this
+transport: httpx.BaseTransport | None = None  # tests replace this (Gemini)
+ollama_transport: httpx.BaseTransport | None = None  # tests replace this (Ollama)
 
 KINDS = ("task", "meeting", "deadline", "follow_up", "review", "leave")
 PRIORITIES = ("low", "medium", "high")
@@ -88,9 +89,14 @@ def analyse_email(email: dict, reader: dict) -> dict:
     return clean(raw, now.date())
 
 
-def generate_json(prompt: str, schema: dict, timeout: float = 60) -> dict:
-    """One Gemini call that must answer with JSON matching `schema`."""
+def _provider() -> str:
+    return get_settings().ai_provider.strip().lower()
+
+
+def _gemini_json(prompt: str, schema: dict, timeout: float) -> dict:
     s = get_settings()
+    if not s.gemini_api_key:
+        raise AIError("No GEMINI_API_KEY in backend/.env.")
     payload = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json", "responseJsonSchema": schema},
@@ -107,6 +113,140 @@ def generate_json(prompt: str, schema: dict, timeout: float = 60) -> dict:
         return json.loads(text)
     except (KeyError, IndexError, ValueError) as e:
         raise AIError("Gemini gave an answer that couldn't be read. Please try again.") from e
+
+
+class OllamaDown(AIError):
+    """Ollama isn't reachable (not a bad answer)."""
+
+
+def _ollama(payload: dict, timeout: float) -> dict:
+    s = get_settings()
+    try:
+        with httpx.Client(timeout=timeout, transport=ollama_transport) as c:
+            r = c.post(s.ollama_url.rstrip("/") + "/api/chat", json={"model": s.ollama_model, "stream": False, "think": False,
+                                                                    "options": {"temperature": 0.1}, **payload})
+    except httpx.ConnectError as e:
+        raise OllamaDown(f"Ollama isn't running at {s.ollama_url}. Start the Ollama app, or run: ollama serve") from e
+    except httpx.TimeoutException as e:
+        raise AIError("Ollama took too long. A smaller model (for example qwen3:4b) may help.") from e
+    except httpx.HTTPError as e:
+        raise OllamaDown(f"Couldn't reach Ollama at {s.ollama_url}.") from e
+    if r.status_code == 404:
+        raise AIError(f"Ollama doesn't have the model '{s.ollama_model}'. Run: ollama pull {s.ollama_model}")
+    if r.status_code != 200:
+        raise AIError(f"Ollama returned an error (HTTP {r.status_code}).")
+    return r.json()["message"]
+
+
+def _ollama_json(prompt: str, schema: dict, timeout: float) -> dict:
+    msg = _ollama({"messages": [{"role": "user", "content": prompt}], "format": schema}, timeout)
+    text = re.sub(r"(?s)<think>.*?</think>", "", msg.get("content") or "").strip()
+    try:
+        return json.loads(text)
+    except ValueError as e:
+        raise AIError("The local model gave an answer that couldn't be read. Please try again.") from e
+
+
+def generate_json(prompt: str, schema: dict, timeout: float = 60) -> dict:
+    """One AI call that must answer with JSON matching `schema`, using the configured provider."""
+    s = get_settings()
+    if _provider() == "ollama":
+        try:
+            return _ollama_json(prompt, schema, max(timeout, 180))
+        except OllamaDown:
+            if s.ai_fallback_to_gemini and s.gemini_api_key:
+                return _gemini_json(prompt, schema, timeout)
+            raise
+    return _gemini_json(prompt, schema, timeout)
+
+
+# ---- chat with tools (the assistant) -----------------------------------------
+
+def tool_chat(system: str, messages: list[dict], tools: list[dict], run_tool, max_steps: int = 6) -> tuple[str, list[str]]:
+    """messages: [{"role": "user"|"assistant", "text": ...}]. tools: Gemini-style declarations.
+    run_tool(name, args) -> dict. Returns (reply, tool names used)."""
+    s = get_settings()
+    if _provider() == "ollama":
+        try:
+            return _ollama_tool_chat(system, messages, tools, run_tool, max_steps)
+        except OllamaDown:
+            if not (s.ai_fallback_to_gemini and s.gemini_api_key):
+                raise
+    return _gemini_tool_chat(system, messages, tools, run_tool, max_steps)
+
+
+def _gemini_tool_chat(system, messages, tools, run_tool, max_steps):
+    s = get_settings()
+    if not s.gemini_api_key:
+        raise AIError("No GEMINI_API_KEY in backend/.env.")
+    contents = [{"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["text"]}]} for m in messages]
+    used: list[str] = []
+    for _ in range(max_steps):
+        payload = {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents,
+                   "tools": [{"functionDeclarations": tools}], "generationConfig": {"temperature": 0.2}}
+        try:
+            with httpx.Client(timeout=60, transport=transport) as c:
+                r = c.post(API.format(model=s.gemini_model), json=payload, headers={"x-goog-api-key": s.gemini_api_key})
+        except httpx.HTTPError as e:
+            raise AIError("Couldn't reach Gemini. Check your internet connection.") from e
+        if r.status_code != 200:
+            raise AIError(_reason(r, s.gemini_model))
+        try:
+            content = r.json()["candidates"][0]["content"]
+        except (KeyError, IndexError, ValueError) as e:
+            raise AIError("Gemini gave an answer that couldn't be read. Try again.") from e
+        parts = content.get("parts") or []
+        calls = [p["functionCall"] for p in parts if "functionCall" in p]
+        if not calls:
+            return "".join(p.get("text", "") for p in parts if not p.get("thought")).strip(), used
+        contents.append({"role": "model", "parts": parts})  # kept as-is (includes any thought signatures)
+        out = []
+        for call in calls:
+            used.append(call.get("name", ""))
+            out.append({"functionResponse": {"name": call.get("name", ""), "response": run_tool(call.get("name", ""), call.get("args") or {})}})
+        contents.append({"role": "user", "parts": out})
+    return "That took too many steps. Try asking something more specific.", used
+
+
+def _ollama_tool_chat(system, messages, tools, run_tool, max_steps):
+    msgs = [{"role": "system", "content": system}] + [{"role": m["role"], "content": m["text"]} for m in messages]
+    otools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
+                                                "parameters": t.get("parameters") or {"type": "object", "properties": {}}}} for t in tools]
+    used: list[str] = []
+    for _ in range(max_steps):
+        msg = _ollama({"messages": msgs, "tools": otools}, 180)
+        calls = msg.get("tool_calls") or []
+        if not calls:
+            return re.sub(r"(?s)<think>.*?</think>", "", msg.get("content") or "").strip(), used
+        msgs.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
+        for call in calls:
+            fn = call.get("function", {})
+            args = fn.get("arguments") or {}
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except ValueError:
+                    args = {}
+            used.append(fn.get("name", ""))
+            msgs.append({"role": "tool", "tool_name": fn.get("name", ""), "content": json.dumps(run_tool(fn.get("name", ""), args), default=str)})
+    return "That took too many steps. Try asking something more specific.", used
+
+
+def status() -> dict:
+    """What the Integrations page shows about AI."""
+    s = get_settings()
+    out = {"provider": _provider(), "gemini_key": bool(s.gemini_api_key), "gemini_model": s.gemini_model,
+           "ollama_url": s.ollama_url, "ollama_model": s.ollama_model, "fallback": s.ai_fallback_to_gemini}
+    if _provider() == "ollama":
+        try:
+            with httpx.Client(timeout=4, transport=ollama_transport) as c:
+                r = c.get(s.ollama_url.rstrip("/") + "/api/tags")
+            names = [m.get("name") for m in r.json().get("models", [])]
+            out.update(ollama_running=True, ollama_models=names,
+                       ollama_has_model=any(n == s.ollama_model or n == s.ollama_model + ":latest" for n in names))
+        except (httpx.HTTPError, ValueError):
+            out.update(ollama_running=False, ollama_models=[], ollama_has_model=False)
+    return out
 
 
 def _reason(r: httpx.Response, model: str) -> str:
