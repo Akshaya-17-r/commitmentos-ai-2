@@ -38,6 +38,8 @@ LABELS = {
     "project_created": "Created a project",
     "skills_updated": "Set skills",
     "task_handed_over": "Handed over a task",
+    "teams_connected": "Connected Microsoft Teams",
+    "teams_disconnected": "Disconnected Microsoft Teams",
 }
 
 

@@ -7,7 +7,7 @@ from datetime import date, datetime, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
 
-from .. import ai, audit, events, notify
+from .. import slack, teams, ai, audit, events, notify
 from ..config import get_settings
 from ..db import get_db
 from ..deps import csrf_guard, require_roles
@@ -31,6 +31,11 @@ def integrations_status(user: dict = Depends(hr_only)) -> dict:
         "google": {"configured": s.gmail_configured, "connected_people": db.gmail_accounts.count_documents({})},
         "jira": {"configured": s.jira_configured, "last_sync_at": iso(jira_st.get("last_sync_at")), "last_error": jira_st.get("last_error")},
         "n8n": {"webhook": bool(s.n8n_webhook_url), "signed": bool(s.n8n_secret), "intake": bool(s.n8n_intake_key), "deliveries": log},
+        "slack": {"configured": s.slack_configured, "socket": s.slack_socket, "connected": slack.status["connected"],
+                  "digest_channel": s.slack_digest_channel or None, "read_channels": sorted(slack.read_channels()),
+                  "last_error": slack.status["last_error"], "matched_people": db.users.count_documents({"slack_id": {"$nin": [None, ""]}, "active": True})},
+        "teams": {"webhook": bool(s.teams_workflow_url), "graph": s.teams_graph_configured, "connected_people": db.teams_accounts.count_documents({}),
+                  "last_error": teams.status["last_error"], "last_post_at": teams.status["last_post_at"]},
     }
 
 

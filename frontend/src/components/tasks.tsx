@@ -71,6 +71,11 @@ export function TaskRow({ t, today, onEdit, compact, googleOn }: { t: Task; toda
           {!done && t.priority !== "medium" && <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority === "high" ? "High priority" : "Low priority"}</Badge>}
           {assigned && <span className="inline-flex items-center gap-1"><UserRound className="size-3" />From {t.assigned_by_name}</span>}
           {t.source === "project" && (t as Task & { project_name?: string }).project_name && <Link to={`/projects/${(t as Task & { project_id?: string }).project_id}`} className="inline-flex items-center gap-1 text-primary hover:underline">Project · {(t as Task & { project_name?: string }).project_name}</Link>}
+          {(t as Task & { chat?: { source: string; from: string | null; where: string | null; link: string | null } }).chat && (() => {
+            const c = (t as Task & { chat: { source: string; from: string | null; where: string | null; link: string | null } }).chat;
+            const label = `From ${c.from || "a colleague"} on ${c.source}${c.where ? ` · ${c.where}` : ""}`;
+            return c.link ? <a href={c.link} target="_blank" rel="noreferrer" className="text-primary hover:underline">{label}</a> : <span>{label}</span>;
+          })()}
           {t.source === "automation" && <span>From {(t as Task & { automation?: string }).automation || "an automation"}</span>}
           {fromJira && t.jira_url && <a href={t.jira_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded bg-info-soft px-1.5 py-0.5 font-medium text-info hover:underline">Jira · {t.jira_status}<ExternalLink className="size-3" /></a>}
           {t.status === "in_progress" && !fromJira && <Badge tone="info">In progress</Badge>}

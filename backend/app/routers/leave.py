@@ -142,7 +142,9 @@ def apply_leave(body: LeaveIn, request: Request, user: dict = Depends(ready_user
     audit.record("leave_requested", request, actor=user, target=user, detail=f"{LEAVE_LABEL[body.type]}, {s} to {e}")
     if approver and approver["_id"] != user["_id"]:
         notify.send(approver["_id"], "leave_request", f"{user['name']} asked for {LEAVE_LABEL[body.type].lower()}",
-                    f"{s} to {e} · {days:g} day{'s' if days != 1 else ''}", "/leave")
+                    f"{s} to {e} · {days:g} day{'s' if days != 1 else ''}", "/leave",
+                    buttons=[{"id": f"cos_leave_approve:{doc['_id']}", "text": "Approve", "style": "primary"},
+                             {"id": f"cos_leave_decline:{doc['_id']}", "text": "Decline", "style": "danger"}])
     return public_leave(doc, _names(), user, True)
 
 

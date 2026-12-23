@@ -69,6 +69,8 @@ def ensure_indexes(db: Database) -> None:
     db.handovers.create_index([("approver_id", ASCENDING), ("status", ASCENDING)])
     db.handovers.create_index([("from_id", ASCENDING)])
     db.handovers.create_index([("leave_id", ASCENDING)])
+    db.users.create_index([("slack_id", ASCENDING)])
+    db.chat_messages.create_index([("user_id", ASCENDING), ("at", ASCENDING)])
     # Phase 8
     db.assistant_actions.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
 

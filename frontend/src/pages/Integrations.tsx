@@ -11,7 +11,7 @@ interface St {
   jira: { configured: boolean; last_sync_at: string | null; last_error: string | null };
   n8n: { webhook: boolean; signed: boolean; intake: boolean; deliveries: { event: string; at: string; status: number | null; error: string | null }[] };
   slack?: { configured: boolean; socket: boolean; connected: boolean | null; digest_channel: string | null; read_channels: string[]; last_error: string | null; matched_people: number };
-  teams?: { webhook: boolean; graph: boolean; connected_people: number };
+  teams?: { webhook: boolean; graph: boolean; connected_people: number; last_error: string | null; last_post_at: string | null };
 }
 
 const Ok = ({ ok, children }: { ok: boolean; children: React.ReactNode }) => (
@@ -86,16 +86,35 @@ export default function IntegrationsPage() {
             </CardBody>
           </Card>
         )}
+        {(slack?.configured || teams?.webhook) && <ChatTest />}
         {teams && (
           <Card>
             <CardHeader title="Microsoft Teams" icon={Cable} />
             <CardBody className="space-y-2">
               <Ok ok={teams.webhook}>{teams.webhook ? "Messages and digests go through your Teams Workflow" : "Add TEAMS_WORKFLOW_URL for DMs and digests"}</Ok>
               <Ok ok={teams.graph}>{teams.graph ? `${teams.connected_people} people connected Microsoft for chat reading` : "Add MS_CLIENT_ID and MS_CLIENT_SECRET to read Teams chats"}</Ok>
+              {teams.last_post_at && <Ok ok>Last message posted {fmtDateTime(teams.last_post_at)}</Ok>}
+              {teams.last_error && <Ok ok={false}>{teams.last_error}</Ok>}
             </CardBody>
           </Card>
         )}
       </div>
     </div>
+  );
+}
+
+
+function ChatTest() {
+  const send = useMutation({ mutationFn: (what: "test" | "digest") => post<Record<string, string>>(`/chat/${what}`),
+    onSuccess: (r) => Object.entries(r).forEach(([k, v]) => (v.startsWith("failed") || v.startsWith("not") ? toast.error : toast.success)(`${k === "slack" ? "Slack" : "Teams"}: ${v}`)),
+    onError: (e) => toast.error((e as Error).message) });
+  return (
+    <Card>
+      <CardHeader title="Try Slack and Teams" icon={Cable} description="Checks the real connection. Nothing is reported as working unless the service accepted it." />
+      <CardBody className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => send.mutate("test")} loading={send.isPending && send.variables === "test"}>Send me a test message</Button>
+        <Button variant="outline" onClick={() => send.mutate("digest")} loading={send.isPending && send.variables === "digest"}>Post today's digest now</Button>
+      </CardBody>
+    </Card>
   );
 }
