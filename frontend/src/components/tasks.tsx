@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, CalendarX, Check, Circle, ExternalLink, Mail, Pencil, Trash2 } from "lucide-react";
+import { CalendarPlus, CalendarX, Check, Circle, ExternalLink, Mail, MessageSquarePlus, Pencil, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { api, get, patch, post } from "@/lib/api";
 import type { GmailStatus, Priority, Task, TaskKind } from "@/lib/types";
@@ -15,7 +15,7 @@ export function useTaskActions() {
   const qc = useQueryClient();
   const refresh = () => { qc.invalidateQueries({ queryKey: ["tasks"] }); qc.invalidateQueries({ queryKey: ["dashboard"] }); qc.invalidateQueries({ queryKey: ["emails"] }); qc.invalidateQueries({ queryKey: ["calendar"] }); };
   const toggle = useMutation({
-    mutationFn: (t: Task) => patch<Task>(`/tasks/${t.id}`, { status: t.status === "open" ? "done" : "open" }),
+    mutationFn: (t: Task) => patch<Task>(`/tasks/${t.id}`, { status: t.status !== "done" ? "done" : "open" }),
     onSuccess: (t) => { refresh(); if (t.status === "done") toast.success("Marked done."); },
     onError: (e) => toast.error((e as Error).message),
   });
@@ -50,6 +50,9 @@ export function TaskRow({ t, today, onEdit, compact, googleOn }: { t: Task; toda
   const { toggle, remove, toGoogle, fromGoogle } = useTaskActions();
   const gs = useQuery({ queryKey: ["gmail-status"], queryFn: () => get<GmailStatus>("/gmail/status"), staleTime: 60_000, enabled: googleOn === undefined && !!onEdit });
   googleOn = googleOn ?? gs.data?.calendar_connected;
+  const assigned = t.source === "assigned" && !!t.assigned_by_name;
+  const [updating, setUpdating] = useState(false);
+  const last = t.updates?.length ? t.updates[t.updates.length - 1] : null;
   const done = t.status === "done";
   return (
     <li className="group flex items-start gap-3 px-5 py-3">
@@ -64,20 +67,29 @@ export function TaskRow({ t, today, onEdit, compact, googleOn }: { t: Task; toda
           <span className={cn(t.overdue && "font-medium text-danger")}>{t.overdue ? "Overdue · " : ""}{dayLabel(t.due_date, today)}{t.due_time ? `, ${timeLabel(t.due_time)}` : ""}</span>
           {t.kind !== "task" && <Badge>{KIND_LABEL[t.kind]}</Badge>}
           {!done && t.priority !== "medium" && <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority === "high" ? "High priority" : "Low priority"}</Badge>}
+          {assigned && <span className="inline-flex items-center gap-1"><UserRound className="size-3" />From {t.assigned_by_name}</span>}
+          {t.status === "in_progress" && <Badge tone="info">In progress</Badge>}
+          {t.status === "blocked" && <Badge tone="danger">Blocked</Badge>}
           {t.in_google_calendar && (t.calendar_link
             ? <a href={t.calendar_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">In Google Calendar<ExternalLink className="size-3" /></a>
             : <span className="text-primary">In Google Calendar</span>)}
           {t.in_google_calendar && !!t.calendar_conflicts?.length && <Badge tone="warning">Clashes with {t.calendar_conflicts[0].title}</Badge>}
           {t.source === "gmail" && !compact && <span className="inline-flex items-center gap-1" title={t.email_subject || ""}><Mail className="size-3" />{t.email_from ? `From ${t.email_from}` : "From email"}{t.email_subject ? `: ${t.email_subject}` : ""}</span>}
         </div>
+        {!compact && last?.text && <div className="mt-1 text-xs text-muted">Latest update{last.by ? ` from ${last.by}` : ""}: “{last.text}”</div>}
       </div>
+      {updating && <UpdateDialog t={t} onClose={() => setUpdating(false)} />}
       {onEdit && (
         <div className="flex gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
           {googleOn && t.due_date && !done && (t.in_google_calendar
             ? <Button variant="ghost" size="icon" onClick={() => fromGoogle.mutate(t)} loading={fromGoogle.isPending} aria-label={`Remove "${t.title}" from Google Calendar`} title="Remove from Google Calendar"><CalendarX /></Button>
             : <Button variant="ghost" size="icon" onClick={() => toGoogle.mutate(t)} loading={toGoogle.isPending} aria-label={`Add "${t.title}" to Google Calendar`} title="Add to Google Calendar"><CalendarPlus /></Button>)}
-          <Button variant="ghost" size="icon" onClick={() => onEdit(t)} aria-label={`Edit "${t.title}"`}><Pencil /></Button>
-          <Button variant="ghost" size="icon" onClick={() => confirm(`Remove "${t.title}"?`) && remove.mutate(t)} aria-label={`Remove "${t.title}"`}><Trash2 /></Button>
+          {assigned ? (
+            <Button variant="ghost" size="icon" onClick={() => setUpdating(true)} aria-label={`Add an update on "${t.title}"`} title="Add an update"><MessageSquarePlus /></Button>
+          ) : (<>
+            <Button variant="ghost" size="icon" onClick={() => onEdit(t)} aria-label={`Edit "${t.title}"`}><Pencil /></Button>
+            <Button variant="ghost" size="icon" onClick={() => confirm(`Remove "${t.title}"?`) && remove.mutate(t)} aria-label={`Remove "${t.title}"`}><Trash2 /></Button>
+          </>)}
         </div>
       )}
     </li>
@@ -117,6 +129,43 @@ export function TaskDialog({ task, defaultDate, onClose }: { task: Task | null; 
           <ErrorText>{error}</ErrorText>
           <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={onClose}>Cancel</Button><Button type="submit" loading={save.isPending}>{task ? "Save" : "Add task"}</Button></div>
         </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const STATES: [Task["status"], string][] = [["open", "Not started"], ["in_progress", "In progress"], ["blocked", "Blocked"], ["done", "Done"]];
+
+export function UpdateDialog({ t, onClose }: { t: Task; onClose: () => void }) {
+  const { refresh } = useTaskActions();
+  const [status, setStatus] = useState<Task["status"]>(t.status);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const save = useMutation({
+    mutationFn: () => patch<Task>(`/tasks/${t.id}`, { status, note: note.trim() || null }),
+    onSuccess: () => { refresh(); toast.success(`Update sent to ${t.assigned_by_name}.`); onClose(); },
+    onError: (e) => setError((e as Error).message),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent title="Add an update" description={`“${t.title}”, assigned by ${t.assigned_by_name}. They'll see this.`}>
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Status">
+            {STATES.map(([k, l]) => (
+              <button key={k} role="radio" aria-checked={status === k} onClick={() => setStatus(k)}
+                className={cn("rounded-lg border px-3 py-2 text-sm", status === k ? "border-primary bg-primary-soft font-medium text-primary" : "hover:bg-surface-2")}>{l}</button>
+            ))}
+          </div>
+          <Field label={status === "blocked" ? "What's blocking it?" : "Note (optional)"}><Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} autoFocus placeholder={status === "blocked" ? "Waiting for staging access" : "Half done, PR up for review"} /></Field>
+          {!!t.updates?.length && (
+            <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg bg-surface-2 p-3 text-xs">
+              {t.updates.slice().reverse().map((u, i) => <div key={i}><span className="text-muted">{new Date(u.at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} · {u.by}:</span> {u.status ? `${STATES.find((s) => s[0] === u.status)?.[1]}. ` : ""}{u.text}</div>)}
+            </div>
+          )}
+          <ErrorText>{error}</ErrorText>
+          <div className="flex justify-end gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button>
+            <Button onClick={() => { setError(""); if (status === "blocked" && note.trim().length < 2) return setError("Say what is blocking it."); if (status === t.status && !note.trim()) return setError("Change the status or write a note."); save.mutate(); }} loading={save.isPending}>Send update</Button></div>
+        </div>
       </DialogContent>
     </Dialog>
   );

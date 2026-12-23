@@ -17,6 +17,7 @@ from ..models import iso
 
 router = APIRouter(prefix="/api", tags=["tasks"], dependencies=[Depends(csrf_guard)])
 Priority = Literal["low", "medium", "high"]
+OPEN_STATES = ["open", "in_progress", "blocked"]  # every state that isn't done
 Kind = Literal["task", "meeting", "deadline", "follow_up", "review", "leave"]
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 
@@ -50,7 +51,8 @@ class TaskPatch(BaseModel):
     priority: Priority | None = None
     due_date: date | None = None
     due_time: str | None = None
-    status: Literal["open", "done"] | None = None
+    status: Literal["open", "in_progress", "blocked", "done"] | None = None
+    note: str | None = Field(default=None, max_length=300)
     clear_due: bool = False
 
     @field_validator("due_time")
@@ -71,7 +73,9 @@ def public_task(t: dict) -> dict:
         "priority": t.get("priority", "medium"), "due_date": due, "due_time": t.get("due_time"),
         "status": t["status"], "source": t.get("source", "manual"), "asked_by": t.get("asked_by"),
         "email_id": t.get("email_id"), "email_subject": t.get("email_subject"), "email_from": t.get("email_from"),
-        "overdue": t["status"] == "open" and bool(due) and due < d,
+        "overdue": t["status"] in OPEN_STATES and bool(due) and due < d,
+        "assigned_by": t.get("assigned_by"), "assigned_by_name": t.get("assigned_by_name"),
+        "updates": [{"at": iso(u["at"]), "by": u.get("by_name"), "status": u.get("status"), "text": u.get("text")} for u in (t.get("updates") or [])[-10:]],
         "created_at": iso(t.get("created_at")), "completed_at": iso(t.get("completed_at")),
         "in_google_calendar": bool(t.get("google_event_id")), "calendar_link": t.get("calendar_link"),
         "calendar_conflicts": t.get("calendar_conflicts") or [],
@@ -82,8 +86,10 @@ def public_task(t: dict) -> dict:
 def list_tasks(state: str = Query(default="open", pattern="^(open|done|all)$"), start: date | None = None, end: date | None = None,
                user: dict = Depends(ready_user)) -> dict:
     filt: dict = {"user_id": user["_id"]}
-    if state != "all":
-        filt["status"] = state
+    if state == "open":
+        filt["status"] = {"$in": OPEN_STATES}
+    elif state == "done":
+        filt["status"] = "done"
     if start or end:
         rng = {}
         if start:
@@ -115,6 +121,11 @@ def update_task(task_id: str, body: TaskPatch, user: dict = Depends(ready_user))
     t = db.tasks.find_one({"_id": task_id, "user_id": user["_id"]})
     if not t:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found.")
+    delegated = bool(t.get("assigned_by")) and t["assigned_by"] != user["_id"]
+    if delegated and (body.title or body.details is not None or body.kind or body.priority or body.due_date or body.clear_due or "due_time" in body.model_fields_set):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"{t.get('assigned_by_name') or 'Whoever assigned this'} set this task. Ask them to change it, or add an update.")
+    if body.status == "blocked" and len((body.note or "").strip()) < 2:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say what is blocking it.")
     upd: dict = {"updated_at": datetime.now(timezone.utc)}
     for k in ("title", "details", "kind", "priority"):
         v = getattr(body, k)
@@ -131,7 +142,17 @@ def update_task(task_id: str, body: TaskPatch, user: dict = Depends(ready_user))
     if body.status:
         upd["status"] = body.status
         upd["completed_at"] = datetime.now(timezone.utc) if body.status == "done" else None
-    db.tasks.update_one({"_id": task_id}, {"$set": upd})
+    push: dict = {}
+    if t.get("assigned_by") and ((body.status and body.status != t["status"]) or (body.note or "").strip()):
+        upd["last_update_at"] = datetime.now(timezone.utc)
+        push = {"$push": {"updates": {"at": datetime.now(timezone.utc), "by": user["_id"], "by_name": user["name"],
+                                      "status": body.status if body.status != t["status"] else None, "text": (body.note or "").strip() or None}}}
+    db.tasks.update_one({"_id": task_id}, {"$set": upd, **push})
+    if push and delegated:
+        from .. import notify
+        word = {"in_progress": "started", "blocked": "is blocked on", "done": "finished", "open": "reopened"}.get(body.status or "", "updated")
+        notify.send(t["assigned_by"], "task_update", f"{user['name']} {word} \u201c{t['title']}\u201d",
+                    (body.note or "").strip() or None, "/delegate")
     t = db.tasks.find_one({"_id": task_id})
     if t.get("google_event_id"):  # keep the Google Calendar copy in step
         from .. import calsync
@@ -149,6 +170,8 @@ def delete_task(task_id: str, user: dict = Depends(ready_user)) -> dict:
     t = db.tasks.find_one({"_id": task_id, "user_id": user["_id"]})
     if not t:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found.")
+    if t.get("assigned_by") and t["assigned_by"] != user["_id"]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This task was assigned to you, so only the person who assigned it can remove it.")
     if t.get("google_event_id"):
         from .. import calsync
         calsync.remove_task_event(user["_id"], t)
@@ -166,7 +189,7 @@ def task_counts(db, user_ids: list[str]) -> dict[str, dict]:
     for t in db.tasks.find({"user_id": {"$in": user_ids}}, {"user_id": 1, "status": 1, "due_date": 1, "completed_at": 1}):
         c = out[t["user_id"]]
         due = t.get("due_date")
-        if t["status"] == "open":
+        if t["status"] in OPEN_STATES:
             c["open"] += 1
             if due and due < ds:
                 c["overdue"] += 1

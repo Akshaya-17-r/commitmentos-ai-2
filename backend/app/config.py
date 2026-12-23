@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     token_encryption_key: str = ""
     # How often to check connected mailboxes for new mail, in minutes (0 turns it off).
     gmail_sync_minutes: int = 10
+    # Minutes between follow-up rounds (reminders, overdue chasers). 0 turns them off.
+    followup_minutes: int = 15
     # Time zone used to read "tomorrow", "Friday" and so on in emails.
     timezone: str = "Asia/Kolkata"
 

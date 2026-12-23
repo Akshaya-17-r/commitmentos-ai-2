@@ -29,6 +29,7 @@ LABELS = {
     "holiday_removed": "Removed a holiday",
     "import_applied": "Imported from a file",
     "import_undone": "Undid an import",
+    "task_assigned": "Assigned a task",
 }
 
 

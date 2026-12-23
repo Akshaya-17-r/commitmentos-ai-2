@@ -35,7 +35,8 @@ export type TaskKind = "task" | "meeting" | "deadline" | "follow_up" | "review" 
 
 export interface Task {
   id: string; title: string; details: string; kind: TaskKind; priority: Priority;
-  due_date: string | null; due_time: string | null; status: "open" | "done"; source: "gmail" | "manual";
+  due_date: string | null; due_time: string | null; status: "open" | "in_progress" | "blocked" | "done"; source: "gmail" | "manual" | "assigned";
+  assigned_by?: string | null; assigned_by_name?: string | null; updates?: { at: string; by: string | null; status: string | null; text: string | null }[];
   asked_by?: string | null; email_id?: string | null; email_subject?: string | null; email_from?: string | null;
   overdue: boolean; created_at?: string | null; completed_at?: string | null;
   in_google_calendar?: boolean; calendar_link?: string | null; calendar_conflicts?: { title: string; start_time: string | null; end_time: string | null }[];
@@ -71,3 +72,7 @@ export interface CalendarData {
   today: string; tasks: Task[]; events: CalEvent[]; leaves: CalLeave[]; holidays: Holiday[];
   google: { connected: boolean; synced_at: string | null; error: string | null; push_tasks: boolean; push_leave: boolean; google_account: boolean };
 }
+
+export interface Notification { id: string; kind: string; title: string; body: string | null; link: string | null; read: boolean; created_at: string }
+export interface DelegatedTask extends Task { assignee_id: string; assignee_name: string; last_update_at: string | null; stale: boolean; due_soon: boolean; nudged_at: string | null }
+export interface TeamPerson { id: string; name: string; employee_id: string; designation?: string | null; role: string; open: number; overdue: number; due_today: number; due_week: number; done_7d: number; overloaded: boolean; on_leave_today: boolean }

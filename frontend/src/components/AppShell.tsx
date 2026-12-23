@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { CalendarCheck, CalendarDays, FileSpreadsheet, History, LayoutDashboard, Mail, PartyPopper, TreePalm, LogOut, Menu, Moon, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
+import { Bell, CalendarCheck, CalendarDays, ClipboardList, FileSpreadsheet, History, LayoutDashboard, Mail, PartyPopper, TreePalm, LogOut, Menu, Moon, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn, fmtDateTime } from "@/lib/utils";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { get, post } from "@/lib/api";
+import type { Notification } from "@/lib/types";
 import { Avatar, RoleBadge } from "./ui";
 
 type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
@@ -23,6 +26,7 @@ const NAV: Record<Role, NavItem[]> = {
   ],
   team_lead: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+    { to: "/delegate", label: "Delegate", icon: ClipboardList },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
     { to: "/tasks", label: "My tasks", icon: CalendarCheck },
     { to: "/email", label: "Email", icon: Mail },
@@ -33,6 +37,7 @@ const NAV: Record<Role, NavItem[]> = {
   ],
   manager: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+    { to: "/delegate", label: "Delegate", icon: ClipboardList },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
     { to: "/tasks", label: "My tasks", icon: CalendarCheck },
     { to: "/email", label: "Email", icon: Mail },
@@ -43,6 +48,7 @@ const NAV: Record<Role, NavItem[]> = {
   ],
   hr: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+    { to: "/delegate", label: "Delegate", icon: ClipboardList },
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
     { to: "/tasks", label: "My tasks", icon: CalendarCheck },
     { to: "/email", label: "Email", icon: Mail },
@@ -88,7 +94,7 @@ export default function AppShell() {
           </NavLink>
         ))}
       </nav>
-      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 4 · Excel import</div>
+      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 5 · Delegation</div>
     </aside>
   );
 
@@ -108,6 +114,7 @@ export default function AppShell() {
           </button>
           <div className="text-sm text-muted">{user.designation}{user.department ? ` · ${user.department}` : ""}</div>
           <div className="ml-auto flex items-center gap-1">
+            <Bell_ />
             <button onClick={() => setDark(!dark)} className="rounded-md p-2 hover:bg-surface-2" aria-label="Toggle dark mode">{dark ? <Sun className="size-4" /> : <Moon className="size-4" />}</button>
             <Dropdown.Root>
               <Dropdown.Trigger className="ml-1 rounded-full" aria-label="Account menu"><Avatar name={user.name} className="bg-primary text-primary-fg" /></Dropdown.Trigger>
@@ -125,5 +132,36 @@ export default function AppShell() {
         <main className="flex-1 overflow-y-auto"><div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8"><Outlet /></div></main>
       </div>
     </div>
+  );
+}
+
+function Bell_() {
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const q = useQuery({ queryKey: ["notifications"], queryFn: () => get<{ unread: number; items: Notification[] }>("/notifications"), refetchInterval: 60_000 });
+  const read = useMutation({ mutationFn: (ids: string[]) => post("/notifications/read", { ids }), onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }) });
+  const unread = q.data?.unread || 0;
+  return (
+    <Dropdown.Root onOpenChange={(o) => o && qc.invalidateQueries({ queryKey: ["notifications"] })}>
+      <Dropdown.Trigger className="relative rounded-md p-2 hover:bg-surface-2" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}>
+        <Bell className="size-4" />
+        {unread > 0 && <span className="absolute right-1 top-1 flex min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-semibold leading-4 text-white">{unread > 9 ? "9+" : unread}</span>}
+      </Dropdown.Trigger>
+      <Dropdown.Portal>
+        <Dropdown.Content align="end" sideOffset={6} className="z-50 w-80 rounded-lg border bg-surface shadow-lg">
+          <div className="flex items-center justify-between border-b px-3 py-2"><span className="text-sm font-semibold">Notifications</span>
+            {unread > 0 && <button className="text-xs text-primary hover:underline" onClick={() => read.mutate([])}>Mark all read</button>}</div>
+          <div className="max-h-96 overflow-y-auto">
+            {!q.data?.items.length ? <div className="px-3 py-6 text-center text-sm text-muted">Nothing yet</div> : q.data.items.map((n) => (
+              <Dropdown.Item key={n.id} onSelect={() => { if (!n.read) read.mutate([n.id]); if (n.link) nav(n.link); }}
+                className={cn("flex cursor-pointer gap-2 border-b px-3 py-2.5 text-sm outline-none last:border-0 data-[highlighted]:bg-surface-2", !n.read && "bg-primary-soft/40")}>
+                <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", n.read ? "bg-transparent" : "bg-primary")} />
+                <div className="min-w-0"><div className={cn(!n.read && "font-medium")}>{n.title}</div>{n.body && <div className="truncate text-xs text-muted">{n.body}</div>}<div className="text-[11px] text-muted">{fmtDateTime(n.created_at)}</div></div>
+              </Dropdown.Item>
+            ))}
+          </div>
+        </Dropdown.Content>
+      </Dropdown.Portal>
+    </Dropdown.Root>
   );
 }

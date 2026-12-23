@@ -9,6 +9,7 @@ os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-client-secret")
 os.environ.setdefault("GEMINI_API_KEY", "test-gemini-key")
 os.environ.setdefault("TOKEN_ENCRYPTION_KEY", "q2JZ5V7bWm2rX3s9Yt0uPa1kLdEfGhIjKlMnOpQrStU=")
 os.environ.setdefault("GMAIL_SYNC_MINUTES", "0")
+os.environ.setdefault("FOLLOWUP_MINUTES", "0")
 
 import mongomock  # noqa: E402
 import pytest  # noqa: E402
