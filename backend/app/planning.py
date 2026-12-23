@@ -238,7 +238,12 @@ def task_hours(t: dict) -> float:
 
 
 def remaining_hours(t: dict) -> float:
+    """What's left of h^: estimate minus hours already logged (Phase 14); with no time logged, half of an
+    in-progress task is assumed done. Something is always left while the task is open."""
     h = task_hours(t)
+    logged = float(t.get("logged_hours") or 0)
+    if logged > 0:
+        return max(h - logged, min(0.5, h))
     return h * 0.5 if t.get("status") == "in_progress" else h
 
 

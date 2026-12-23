@@ -15,7 +15,9 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 | 9 | AI engine: Gemini or local Ollama, LangGraph pipeline, n8n events and task intake | Done |
 | 10 | Projects: members, Kanban, milestones and timeline, Jira link, health and AI report | Done |
 | 11 | Planning from the research paper: capacity and load, who-should-take-it score, my plan, leave handover, miss rate | Done |
-| 12 | Slack and Microsoft Teams: notifications with buttons, daily digest, chat messages into tasks, assistant in Slack | **Done** |
+| 12 | Slack and Microsoft Teams: notifications with buttons, daily digest, chat messages into tasks, assistant in Slack | Done |
+| 13 | Go live: one-click check of every real connection (`check.bat`, Integrations page) | Done |
+| 14 | Timesheets: weekly hours, submit and approve, planned vs actual effort | **Done** |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
@@ -267,6 +269,14 @@ People are matched by **work email** (Slack profile email = CommitmentOS email).
 2. **API permissions → Microsoft Graph → Delegated**: `Chat.Read`, `User.Read`, `offline_access`. `Chat.Read` may need an admin to grant consent in your company.
 3. **Certificates & secrets → New client secret**. Put the Application (client) ID and the secret's value in `MS_CLIENT_ID` and `MS_CLIENT_SECRET`.
 4. Restart. Each person: **My profile → Connect Teams**. The app reads new messages every `TEAMS_SYNC_MINUTES` (the first time, the last 2 days).
+
+## Timesheets (Phase 14)
+
+- **My week:** a grid of your tasks, projects and "Other" rows (meetings, support…) against Monday to Sunday. Hours are in quarter hours; you can't log future days, more than 24 h a day, or time older than two months. Weekends, holidays and your approved leave show as "off".
+- **Submit week** sends it to the person who approves your leave (Slack gets an **Approve** button). Days under your usual hours are flagged to the approver but don't block you. A submitted week is locked; **Withdraw** it to change it. A week sent back reopens with the reason; an approved week is locked unless your approver reopens it.
+- **Approvals** (leads, managers, HR): weeks waiting for you, who hasn't submitted last week, and **Send back** with a reason.
+- **Planned vs actual:** per project (sum of estimates vs hours logged), per person (task, project and other hours) and how real work compares to estimates on finished tasks.
+- Logged hours feed the planner: a task's remaining effort is its estimate minus hours logged, so My plan, load and who-should-take-it use real progress.
 
 ## Security in Phase 1
 
