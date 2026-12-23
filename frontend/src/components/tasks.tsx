@@ -51,12 +51,13 @@ export function TaskRow({ t, today, onEdit, compact, googleOn }: { t: Task; toda
   const gs = useQuery({ queryKey: ["gmail-status"], queryFn: () => get<GmailStatus>("/gmail/status"), staleTime: 60_000, enabled: googleOn === undefined && !!onEdit });
   googleOn = googleOn ?? gs.data?.calendar_connected;
   const assigned = t.source === "assigned" && !!t.assigned_by_name;
+  const fromJira = t.source === "jira";
   const [updating, setUpdating] = useState(false);
   const last = t.updates?.length ? t.updates[t.updates.length - 1] : null;
   const done = t.status === "done";
   return (
     <li className="group flex items-start gap-3 px-5 py-3">
-      <button onClick={() => toggle.mutate(t)} disabled={toggle.isPending} aria-label={done ? `Mark "${t.title}" as not done` : `Mark "${t.title}" as done`}
+      <button onClick={() => toggle.mutate(t)} disabled={toggle.isPending || fromJira} title={fromJira ? "Change this in Jira" : undefined} aria-label={fromJira ? `${t.title}: change it in Jira` : done ? `Mark "${t.title}" as not done` : `Mark "${t.title}" as done`}
         className={cn("mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors", done ? "border-success bg-success text-white" : "border-border hover:border-primary")}>
         {done ? <Check className="size-3" /> : <Circle className="size-0" />}
       </button>
@@ -68,7 +69,8 @@ export function TaskRow({ t, today, onEdit, compact, googleOn }: { t: Task; toda
           {t.kind !== "task" && <Badge>{KIND_LABEL[t.kind]}</Badge>}
           {!done && t.priority !== "medium" && <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority === "high" ? "High priority" : "Low priority"}</Badge>}
           {assigned && <span className="inline-flex items-center gap-1"><UserRound className="size-3" />From {t.assigned_by_name}</span>}
-          {t.status === "in_progress" && <Badge tone="info">In progress</Badge>}
+          {fromJira && t.jira_url && <a href={t.jira_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded bg-info-soft px-1.5 py-0.5 font-medium text-info hover:underline">Jira · {t.jira_status}<ExternalLink className="size-3" /></a>}
+          {t.status === "in_progress" && !fromJira && <Badge tone="info">In progress</Badge>}
           {t.status === "blocked" && <Badge tone="danger">Blocked</Badge>}
           {t.in_google_calendar && (t.calendar_link
             ? <a href={t.calendar_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">In Google Calendar<ExternalLink className="size-3" /></a>
@@ -84,7 +86,7 @@ export function TaskRow({ t, today, onEdit, compact, googleOn }: { t: Task; toda
           {googleOn && t.due_date && !done && (t.in_google_calendar
             ? <Button variant="ghost" size="icon" onClick={() => fromGoogle.mutate(t)} loading={fromGoogle.isPending} aria-label={`Remove "${t.title}" from Google Calendar`} title="Remove from Google Calendar"><CalendarX /></Button>
             : <Button variant="ghost" size="icon" onClick={() => toGoogle.mutate(t)} loading={toGoogle.isPending} aria-label={`Add "${t.title}" to Google Calendar`} title="Add to Google Calendar"><CalendarPlus /></Button>)}
-          {assigned ? (
+          {fromJira ? null : assigned ? (
             <Button variant="ghost" size="icon" onClick={() => setUpdating(true)} aria-label={`Add an update on "${t.title}"`} title="Add an update"><MessageSquarePlus /></Button>
           ) : (<>
             <Button variant="ghost" size="icon" onClick={() => onEdit(t)} aria-label={`Edit "${t.title}"`}><Pencil /></Button>

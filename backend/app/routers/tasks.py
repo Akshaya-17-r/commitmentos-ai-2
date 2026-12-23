@@ -77,6 +77,7 @@ def public_task(t: dict) -> dict:
         "assigned_by": t.get("assigned_by"), "assigned_by_name": t.get("assigned_by_name"),
         "updates": [{"at": iso(u["at"]), "by": u.get("by_name"), "status": u.get("status"), "text": u.get("text")} for u in (t.get("updates") or [])[-10:]],
         "created_at": iso(t.get("created_at")), "completed_at": iso(t.get("completed_at")),
+        "jira_key": t.get("jira_key"), "jira_url": t.get("jira_url"), "jira_status": t.get("jira_status"), "jira_sprint": t.get("jira_sprint"),
         "in_google_calendar": bool(t.get("google_event_id")), "calendar_link": t.get("calendar_link"),
         "calendar_conflicts": t.get("calendar_conflicts") or [],
     }
@@ -121,6 +122,8 @@ def update_task(task_id: str, body: TaskPatch, user: dict = Depends(ready_user))
     t = db.tasks.find_one({"_id": task_id, "user_id": user["_id"]})
     if not t:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found.")
+    if t.get("source") == "jira":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"This comes from Jira ({t.get('jira_key')}). Change it in Jira; it updates here within 15 minutes.")
     delegated = bool(t.get("assigned_by")) and t["assigned_by"] != user["_id"]
     if delegated and (body.title or body.details is not None or body.kind or body.priority or body.due_date or body.clear_due or "due_time" in body.model_fields_set):
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"{t.get('assigned_by_name') or 'Whoever assigned this'} set this task. Ask them to change it, or add an update.")
@@ -172,6 +175,8 @@ def delete_task(task_id: str, user: dict = Depends(ready_user)) -> dict:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found.")
     if t.get("assigned_by") and t["assigned_by"] != user["_id"]:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This task was assigned to you, so only the person who assigned it can remove it.")
+    if t.get("source") == "jira":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This comes from Jira. Close or reassign it in Jira.")
     if t.get("google_event_id"):
         from .. import calsync
         calsync.remove_task_event(user["_id"], t)

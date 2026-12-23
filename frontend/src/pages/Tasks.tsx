@@ -21,7 +21,7 @@ export default function TasksPage() {
 
   return (
     <div>
-      <PageHeader title="My tasks" description="Tasks the AI found in your work email, plus any you add yourself. Only you can see them."
+      <PageHeader title="My tasks" description="Everything you need to do: from your work email, your lead, Jira, and what you add yourself."
         action={<div className="flex gap-2">
           <div className="flex rounded-lg border bg-surface p-0.5" role="tablist" aria-label="View">
             <button role="tab" aria-selected={view === "calendar"} onClick={() => setV("calendar")} className={cn("flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm", view === "calendar" ? "bg-primary-soft font-medium text-primary" : "text-muted")}><CalendarDays className="size-4" />Calendar</button>

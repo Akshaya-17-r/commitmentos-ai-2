@@ -1,5 +1,5 @@
 """CommitmentOS AI API — Phase 1: sign-in and role dashboards. Phase 2: Gmail + AI tasks. Phase 3: calendar, leave, holidays.
-Phase 4: Excel/CSV import of holidays and leave. Phase 5: delegation and follow-ups. Phase 6: meeting scheduler."""
+Phase 4: Excel/CSV import of holidays and leave. Phase 5: delegation and follow-ups. Phase 6: meeting scheduler. Phase 7: Jira sync."""
 from __future__ import annotations
 
 import logging
@@ -8,9 +8,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import db, followups, mailsync
+from . import db, followups, jira, mailsync
 from .config import get_settings
-from .routers import auth, calendar, dashboard, delegation, gmail, imports, leave, meetings, tasks, users
+from .routers import auth, calendar, dashboard, delegation, gmail, imports, jira_routes, leave, meetings, tasks, users
 
 log = logging.getLogger("commitmentos")
 
@@ -24,17 +24,17 @@ async def lifespan(app: FastAPI):
         log.info("Connected to MongoDB database '%s'", s.mongodb_db)
     except Exception as e:  # keep serving /api/health so the problem is visible in the browser
         log.error("Could not connect to MongoDB: %s", e)
-    loop, fu = mailsync.SyncLoop(), followups.FollowUpLoop()
-    loop.start()
-    fu.start()
+    loops = [mailsync.SyncLoop(), followups.FollowUpLoop(), jira.JiraLoop()]
+    for lp in loops:
+        lp.start()
     yield
-    loop.stop()
-    fu.stop()
+    for lp in loops:
+        lp.stop()
 
 
 def create_app() -> FastAPI:
     s = get_settings()
-    app = FastAPI(title=f"{s.app_name} API", version="3.6.0", lifespan=lifespan)
+    app = FastAPI(title=f"{s.app_name} API", version="3.7.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=[s.frontend_origin], allow_credentials=True,
                        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Requested-With"])
     app.include_router(auth.router)
@@ -47,6 +47,7 @@ def create_app() -> FastAPI:
     app.include_router(imports.router)
     app.include_router(delegation.router)
     app.include_router(meetings.router)
+    app.include_router(jira_routes.router)
 
     @app.get("/api/health")
     def health() -> dict:

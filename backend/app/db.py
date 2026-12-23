@@ -55,6 +55,11 @@ def ensure_indexes(db: Database) -> None:
     db.notifications.create_index([("user_id", ASCENDING), ("key", ASCENDING)])
     # Phase 6
     db.meetings.create_index([("attendees.user_id", ASCENDING), ("start_utc", ASCENDING)])
+    # Phase 7
+    db.jira_issues.create_index([("key", ASCENDING)], unique=True)
+    db.jira_issues.create_index([("user_id", ASCENDING), ("sprint.state", ASCENDING)])
+    db.jira_people.create_index([("account_id", ASCENDING)], unique=True)
+    db.tasks.create_index([("source", ASCENDING), ("jira_key", ASCENDING)])
 
 
 def ping() -> bool:
