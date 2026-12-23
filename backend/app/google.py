@@ -1,0 +1,186 @@
+"""Google sign-in (OAuth 2.0) and the Gmail API, called over plain HTTPS.
+
+Only read access to Gmail is requested. Refresh tokens are stored encrypted.
+"""
+from __future__ import annotations
+
+import base64
+import html
+import re
+from datetime import datetime, timezone
+from email.utils import parseaddr, parsedate_to_datetime
+from urllib.parse import urlencode
+
+import httpx
+from cryptography.fernet import Fernet, InvalidToken
+
+from .config import get_settings
+
+AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+TOKEN_URL = "https://oauth2.googleapis.com/token"
+REVOKE_URL = "https://oauth2.googleapis.com/revoke"
+GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me"
+SCOPES = "https://www.googleapis.com/auth/gmail.readonly"
+
+# Tests replace this with httpx.MockTransport; it is None in normal use.
+transport: httpx.BaseTransport | None = None
+
+
+class GoogleError(Exception):
+    """A problem talking to Google, with a message that is safe to show the user."""
+
+
+def _client() -> httpx.Client:
+    return httpx.Client(timeout=20, transport=transport)
+
+
+def _fernet() -> Fernet:
+    return Fernet(get_settings().token_encryption_key.encode())
+
+
+def encrypt(token: str) -> str:
+    return _fernet().encrypt(token.encode()).decode()
+
+
+def decrypt(token: str) -> str:
+    try:
+        return _fernet().decrypt(token.encode()).decode()
+    except InvalidToken as e:
+        raise GoogleError("The saved Gmail connection can't be read (the encryption key changed). Please connect Gmail again.") from e
+
+
+def auth_url(state: str, login_hint: str | None = None) -> str:
+    s = get_settings()
+    params = {
+        "client_id": s.google_client_id, "redirect_uri": s.google_redirect_uri, "response_type": "code",
+        "scope": SCOPES, "access_type": "offline", "prompt": "consent", "include_granted_scopes": "true", "state": state,
+    }
+    if login_hint:
+        params["login_hint"] = login_hint
+    return f"{AUTH_URL}?{urlencode(params)}"
+
+
+def exchange_code(code: str) -> dict:
+    s = get_settings()
+    with _client() as c:
+        r = c.post(TOKEN_URL, data={"code": code, "client_id": s.google_client_id, "client_secret": s.google_client_secret,
+                                    "redirect_uri": s.google_redirect_uri, "grant_type": "authorization_code"})
+    if r.status_code != 200:
+        raise GoogleError(f"Google refused the sign-in ({_google_reason(r)}).")
+    return r.json()
+
+
+def access_token(refresh_token: str) -> str:
+    s = get_settings()
+    with _client() as c:
+        r = c.post(TOKEN_URL, data={"refresh_token": refresh_token, "client_id": s.google_client_id,
+                                    "client_secret": s.google_client_secret, "grant_type": "refresh_token"})
+    if r.status_code != 200:
+        reason = _google_reason(r)
+        if "invalid_grant" in reason:
+            raise GoogleError("Google access was removed or has expired. Please connect Gmail again.")
+        raise GoogleError(f"Couldn't refresh Gmail access ({reason}).")
+    return r.json()["access_token"]
+
+
+def revoke(refresh_token: str) -> None:
+    try:
+        with _client() as c:
+            c.post(REVOKE_URL, data={"token": refresh_token})
+    except httpx.HTTPError:
+        pass  # disconnecting locally still works
+
+
+def _google_reason(r: httpx.Response) -> str:
+    try:
+        body = r.json()
+        err = body.get("error")
+        if isinstance(err, dict):
+            return err.get("message") or err.get("status") or str(r.status_code)
+        return str(err or r.status_code)
+    except ValueError:
+        return f"HTTP {r.status_code}"
+
+
+def _get(c: httpx.Client, token: str, path: str, params: dict | None = None) -> dict:
+    r = c.get(f"{GMAIL}{path}", params=params, headers={"Authorization": f"Bearer {token}"})
+    if r.status_code != 200:
+        raise GoogleError(f"Gmail returned an error ({_google_reason(r)}).")
+    return r.json()
+
+
+def profile_email(token: str) -> str:
+    with _client() as c:
+        return _get(c, token, "/profile")["emailAddress"]
+
+
+def list_message_ids(token: str, query: str, limit: int) -> list[str]:
+    ids: list[str] = []
+    page = None
+    with _client() as c:
+        while len(ids) < limit:
+            params = {"q": query, "maxResults": min(100, limit - len(ids))}
+            if page:
+                params["pageToken"] = page
+            data = _get(c, token, "/messages", params)
+            ids += [m["id"] for m in data.get("messages", [])]
+            page = data.get("nextPageToken")
+            if not page:
+                break
+    return ids
+
+
+def get_message(token: str, msg_id: str) -> dict:
+    with _client() as c:
+        m = _get(c, token, f"/messages/{msg_id}", {"format": "full"})
+    headers = {h["name"].lower(): h["value"] for h in m.get("payload", {}).get("headers", [])}
+    sender_name, sender_email = parseaddr(headers.get("from", ""))
+    try:
+        received = parsedate_to_datetime(headers["date"]).astimezone(timezone.utc)
+    except (KeyError, TypeError, ValueError):
+        received = datetime.fromtimestamp(int(m.get("internalDate", "0")) / 1000, timezone.utc)
+    return {
+        "gmail_id": m["id"], "thread_id": m.get("threadId"),
+        "subject": headers.get("subject", "(no subject)")[:300],
+        "from_name": sender_name or sender_email, "from_email": sender_email.lower(),
+        "to": headers.get("to", "")[:500], "cc": headers.get("cc", "")[:500],
+        "received_at": received, "snippet": html.unescape(m.get("snippet", ""))[:400],
+        "labels": m.get("labelIds", []), "body": body_text(m.get("payload", {}))[:8000],
+    }
+
+
+def _decode(data: str) -> str:
+    return base64.urlsafe_b64decode(data + "=" * (-len(data) % 4)).decode("utf-8", errors="replace")
+
+
+def _strip_html(s: str) -> str:
+    s = re.sub(r"(?is)<(script|style).*?</\1>", " ", s)
+    s = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>|</tr>", "\n", s)
+    s = re.sub(r"<[^>]+>", " ", s)
+    return html.unescape(s)
+
+
+def body_text(payload: dict) -> str:
+    """Plain-text body of a message: the text/plain part, else text/html with tags removed."""
+    plain, htm = [], []
+
+    def walk(p: dict) -> None:
+        mime = p.get("mimeType", "")
+        data = p.get("body", {}).get("data")
+        if p.get("filename"):
+            return  # attachments are not read
+        if data and mime == "text/plain":
+            plain.append(_decode(data))
+        elif data and mime == "text/html":
+            htm.append(_strip_html(_decode(data)))
+        for part in p.get("parts", []) or []:
+            walk(part)
+
+    walk(payload)
+    text = "\n".join(plain) if plain else "\n".join(htm)
+    # Drop quoted earlier messages in replies, which repeat old requests.
+    text = re.split(r"\n(?:On .{5,200} wrote:|-----Original Message-----|From: .+\nSent: )", text, maxsplit=1)[0]
+    text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(">"))
+    text = text.replace("\xa0", " ").replace("\u200b", "")
+    text = "\n".join(line.strip() for line in re.sub(r"[ \t]+", " ", text).splitlines())
+    return re.sub(r"\n{3,}", "\n\n", text).strip()

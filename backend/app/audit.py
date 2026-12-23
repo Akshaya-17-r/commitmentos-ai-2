@@ -19,6 +19,8 @@ LABELS = {
     "password_reset": "Reset a password",
     "user_activated": "Reactivated an account",
     "user_deactivated": "Deactivated an account",
+    "gmail_connected": "Connected Gmail",
+    "gmail_disconnected": "Disconnected Gmail",
 }
 
 

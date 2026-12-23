@@ -1,4 +1,4 @@
-"""CommitmentOS AI v3 API — Phase 1: sign-in and role-based dashboards."""
+"""CommitmentOS AI API — Phase 1: sign-in and role dashboards. Phase 2: Gmail + AI tasks."""
 from __future__ import annotations
 
 import logging
@@ -7,9 +7,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import db
+from . import db, mailsync
 from .config import get_settings
-from .routers import auth, dashboard, users
+from .routers import auth, dashboard, gmail, tasks, users
 
 log = logging.getLogger("commitmentos")
 
@@ -23,17 +23,22 @@ async def lifespan(app: FastAPI):
         log.info("Connected to MongoDB database '%s'", s.mongodb_db)
     except Exception as e:  # keep serving /api/health so the problem is visible in the browser
         log.error("Could not connect to MongoDB: %s", e)
+    loop = mailsync.SyncLoop()
+    loop.start()
     yield
+    loop.stop()
 
 
 def create_app() -> FastAPI:
     s = get_settings()
-    app = FastAPI(title=f"{s.app_name} API", version="3.1.0", lifespan=lifespan)
+    app = FastAPI(title=f"{s.app_name} API", version="3.2.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=[s.frontend_origin], allow_credentials=True,
                        allow_methods=["GET", "POST", "PATCH", "DELETE"], allow_headers=["Content-Type", "X-Requested-With"])
     app.include_router(auth.router)
     app.include_router(users.router)
     app.include_router(dashboard.router)
+    app.include_router(gmail.router)
+    app.include_router(tasks.router)
 
     @app.get("/api/health")
     def health() -> dict:

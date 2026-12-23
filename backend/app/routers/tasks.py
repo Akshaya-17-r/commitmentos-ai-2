@@ -1,0 +1,162 @@
+"""Each person's own tasks: found in email by AI, or added by hand. Only the owner sees the titles."""
+from __future__ import annotations
+
+import re
+from datetime import date, datetime, timezone
+from typing import Literal
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field, field_validator
+
+from ..config import get_settings
+from ..db import get_db
+from ..deps import csrf_guard, ready_user
+from ..mailsync import new_task
+from ..models import iso
+
+router = APIRouter(prefix="/api", tags=["tasks"], dependencies=[Depends(csrf_guard)])
+Priority = Literal["low", "medium", "high"]
+Kind = Literal["task", "meeting", "deadline", "follow_up", "review", "leave"]
+_TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def today() -> date:
+    return datetime.now(ZoneInfo(get_settings().timezone)).date()
+
+
+class TaskIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    details: str = Field(default="", max_length=500)
+    kind: Kind = "task"
+    priority: Priority = "medium"
+    due_date: date | None = None
+    due_time: str | None = None
+
+    @field_validator("due_time")
+    @classmethod
+    def _t(cls, v):
+        if v in (None, ""):
+            return None
+        if not _TIME.match(v):
+            raise ValueError("Use a time like 14:30.")
+        return v
+
+
+class TaskPatch(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+    details: str | None = Field(default=None, max_length=500)
+    kind: Kind | None = None
+    priority: Priority | None = None
+    due_date: date | None = None
+    due_time: str | None = None
+    status: Literal["open", "done"] | None = None
+    clear_due: bool = False
+
+    @field_validator("due_time")
+    @classmethod
+    def _t(cls, v):
+        if v in (None, ""):
+            return None
+        if not _TIME.match(v):
+            raise ValueError("Use a time like 14:30.")
+        return v
+
+
+def public_task(t: dict) -> dict:
+    d = today().isoformat()
+    due = t.get("due_date")
+    return {
+        "id": t["_id"], "title": t["title"], "details": t.get("details", ""), "kind": t.get("kind", "task"),
+        "priority": t.get("priority", "medium"), "due_date": due, "due_time": t.get("due_time"),
+        "status": t["status"], "source": t.get("source", "manual"), "asked_by": t.get("asked_by"),
+        "email_id": t.get("email_id"), "email_subject": t.get("email_subject"), "email_from": t.get("email_from"),
+        "overdue": t["status"] == "open" and bool(due) and due < d,
+        "created_at": iso(t.get("created_at")), "completed_at": iso(t.get("completed_at")),
+    }
+
+
+@router.get("/tasks")
+def list_tasks(state: str = Query(default="open", pattern="^(open|done|all)$"), start: date | None = None, end: date | None = None,
+               user: dict = Depends(ready_user)) -> dict:
+    filt: dict = {"user_id": user["_id"]}
+    if state != "all":
+        filt["status"] = state
+    if start or end:
+        rng = {}
+        if start:
+            rng["$gte"] = start.isoformat()
+        if end:
+            rng["$lte"] = end.isoformat()
+        filt["due_date"] = rng
+    items = [public_task(t) for t in get_db().tasks.find(filt).limit(1000)]
+    items.sort(key=lambda t: (t["status"] == "done", t["due_date"] is None, t["due_date"] or "", t["due_time"] or "99", t["created_at"] or ""))
+    return {"items": items, "today": today().isoformat()}
+
+
+@router.post("/tasks", status_code=201)
+def create_task(body: TaskIn, user: dict = Depends(ready_user)) -> dict:
+    data = body.model_dump()
+    data["due_date"] = body.due_date.isoformat() if body.due_date else None
+    if not data["due_date"]:
+        data["due_time"] = None
+    doc = new_task(user["_id"], data, source="manual")
+    get_db().tasks.insert_one(doc)
+    return public_task(doc)
+
+
+@router.patch("/tasks/{task_id}")
+def update_task(task_id: str, body: TaskPatch, user: dict = Depends(ready_user)) -> dict:
+    db = get_db()
+    t = db.tasks.find_one({"_id": task_id, "user_id": user["_id"]})
+    if not t:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found.")
+    upd: dict = {"updated_at": datetime.now(timezone.utc)}
+    for k in ("title", "details", "kind", "priority"):
+        v = getattr(body, k)
+        if v is not None:
+            upd[k] = v.strip() if isinstance(v, str) else v
+    if body.clear_due:
+        upd["due_date"] = None
+        upd["due_time"] = None
+    else:
+        if body.due_date is not None:
+            upd["due_date"] = body.due_date.isoformat()
+        if "due_time" in body.model_fields_set:
+            upd["due_time"] = body.due_time
+    if body.status:
+        upd["status"] = body.status
+        upd["completed_at"] = datetime.now(timezone.utc) if body.status == "done" else None
+    db.tasks.update_one({"_id": task_id}, {"$set": upd})
+    return public_task(db.tasks.find_one({"_id": task_id}))
+
+
+@router.delete("/tasks/{task_id}")
+def delete_task(task_id: str, user: dict = Depends(ready_user)) -> dict:
+    r = get_db().tasks.delete_one({"_id": task_id, "user_id": user["_id"]})
+    if not r.deleted_count:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found.")
+    return {"ok": True}
+
+
+def task_counts(db, user_ids: list[str]) -> dict[str, dict]:
+    """Open / overdue / due-this-week counts per person. Counts only, never titles."""
+    d = today()
+    week_end = date.fromordinal(d.toordinal() + 6).isoformat()
+    ds = d.isoformat()
+    out = {u: {"open": 0, "overdue": 0, "due_today": 0, "due_week": 0, "done_7d": 0} for u in user_ids}
+    week_ago = datetime.now(timezone.utc).timestamp() - 7 * 86400
+    for t in db.tasks.find({"user_id": {"$in": user_ids}}, {"user_id": 1, "status": 1, "due_date": 1, "completed_at": 1}):
+        c = out[t["user_id"]]
+        due = t.get("due_date")
+        if t["status"] == "open":
+            c["open"] += 1
+            if due and due < ds:
+                c["overdue"] += 1
+            elif due == ds:
+                c["due_today"] += 1
+            if due and ds <= due <= week_end:
+                c["due_week"] += 1
+        elif t.get("completed_at") and t["completed_at"].timestamp() >= week_ago:
+            c["done_7d"] += 1
+    return out
