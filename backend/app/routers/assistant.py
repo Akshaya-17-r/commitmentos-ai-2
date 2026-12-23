@@ -51,6 +51,8 @@ TOOLS_ALL = [
     _decl("find_meeting_times", "Suggest times when people are free (free/busy only). The person is always included.",
           {"people": {"type": "array", "items": {"type": "string"}, "description": "Names of required attendees"},
            "duration_minutes": {"type": "integer"}, "start_date": DATE, "end_date": DATE}, ["people", "duration_minutes", "start_date", "end_date"]),
+    _decl("plan_my_days", "The person's own work placed into their free time for the next days (earliest due date first, meetings, lunch and leave kept free), their capacity and load, and which tasks are at risk of missing their due date.",
+          {"days": {"type": "integer", "description": "1-30, default 10"}}),
     _decl("propose_task", "Propose adding a task for the person. Does NOT save it: the person must press Confirm.",
           {"title": {"type": "string"}, "due_date": DATE, "due_time": {"type": "string", "description": "HH:MM, optional"},
            "priority": {"type": "string", "enum": ["low", "medium", "high"]}}, ["title"]),
@@ -68,6 +70,11 @@ TOOLS_ALL = [
 TOOLS_LEADER = [
     _decl("get_team_workload", "For leads: open, overdue and due-this-week task counts per person they lead, who looks overloaded, and the status of tasks they assigned."),
     _decl("get_sprint_progress", "For leads: active Jira sprint progress for the people they lead."),
+    _decl("get_team_load", "For leads: each person's capacity in hours, open work hours, meeting hours, leave, load (over 1 means overbooked), reliability, plus the team's miss rate and overload share.",
+          {"days": {"type": "integer", "description": "Window in days, default 10"}}),
+    _decl("suggest_assignee", "For leads: rank the people they lead for a new task by skill, availability, spare capacity and reliability, with the reason for each.",
+          {"skill": {"type": "string", "description": "Skill the task needs, e.g. python, design. Optional."}, "due_date": DATE,
+           "estimate_hours": {"type": "number"}}),
     _decl("propose_assign_task", "For leads: propose assigning a task to someone they lead. Needs Confirm.",
           {"person": {"type": "string"}, "title": {"type": "string"}, "due_date": DATE, "priority": {"type": "string", "enum": ["low", "medium", "high"]},
            "details": {"type": "string"}}, ["person", "title"]),
@@ -211,6 +218,24 @@ def run_tool(name: str, args: dict, user: dict, actions: list[dict]) -> dict:
                 "assigned_by_you": d["summary"],
                 "assigned_open": [{"title": t["title"], "person": t["assignee_name"], "status": t["status"], "due_date": t["due_date"],
                                    "overdue": t["overdue"], "last_update": t["updates"][-1]["text"] if t["updates"] else None} for t in d["items"][:25]]}
+    if name == "plan_my_days":
+        from .planning import my_plan
+        p = my_plan(max(1, min(30, int(args.get("days") or 10))), user)
+        return {"capacity": p["capacity"], "at_risk": p["at_risk"],
+                "plan": [{"title": b["title"], "start": b["start"], "end": b["end"]} for b in p["blocks"][:40]]}
+    if name == "get_team_load" and leader:
+        from .planning import team as team_load
+        r = team_load(max(1, min(60, int(args.get("days") or 10))), user)
+        return {"window": r["window"], "measures": r["measures"],
+                "people": [{k: x[k] for k in ("name", "cap_h", "open_h", "meeting_h", "leave_h", "load", "P", "overloaded")} for x in r["items"]]}
+    if name == "suggest_assignee" and leader:
+        from .planning import RecommendIn, recommend
+        try:
+            body = RecommendIn(skill=args.get("skill") or None, due_date=args.get("due_date") or None, estimate_hours=args.get("estimate_hours") or None)
+        except Exception as e:  # noqa: BLE001
+            return {"error": f"Bad input: {e}"}
+        r = recommend(body, user)
+        return {"ranked": [{k: x[k] for k in ("name", "score", "why", "fits", "away_on_due")} for x in r["items"]], "weights": r["weights"]}
     if name == "get_sprint_progress" and leader:
         from .jira_routes import sprint_workload
         return {"sprints": sprint_workload(user)}

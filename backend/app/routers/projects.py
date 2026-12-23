@@ -69,6 +69,8 @@ class PTaskIn(BaseModel):
     priority: Priority = "medium"
     milestone_id: str | None = None
     column: Column = "todo"
+    estimate_hours: float | None = Field(default=None, gt=0, le=200)
+    skill: str | None = Field(default=None, max_length=40)
 
 
 class PTaskPatch(BaseModel):
@@ -81,6 +83,8 @@ class PTaskPatch(BaseModel):
     priority: Priority | None = None
     milestone_id: str | None = None
     column: Column | None = None
+    estimate_hours: float | None = Field(default=None, gt=0, le=200)
+    skill: str | None = Field(default=None, max_length=40)
 
 
 class MilestoneIn(BaseModel):
@@ -310,7 +314,8 @@ def add_task(pid: str, body: PTaskIn, user: dict = Depends(ready_user)) -> dict:
     _assignee_ok(p, body.assignee_id)
     _ms_ok(pid, body.milestone_id)
     doc = new_task(body.assignee_id, {"title": body.title.strip(), "details": body.details.strip(), "priority": body.priority,
-                                      "due_date": body.due_date.isoformat() if body.due_date else None}, source="project")
+                                      "due_date": body.due_date.isoformat() if body.due_date else None,
+                                      "estimate_hours": body.estimate_hours, "skill": body.skill}, source="project")
     doc.update(project_id=pid, project_name=p["name"], board_column=body.column, status=COL_TO_STATUS[body.column], milestone_id=body.milestone_id,
                created_by=user["_id"], completed_at=datetime.now(timezone.utc) if body.column == "done" else None)
     db.tasks.insert_one(doc)
@@ -328,6 +333,10 @@ def move_task(pid: str, tid: str, body: PTaskPatch, user: dict = Depends(ready_u
     if not t:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found.")
     upd: dict = {"updated_at": datetime.now(timezone.utc)}
+    if "estimate_hours" in body.model_fields_set:
+        upd["estimate_hours"] = body.estimate_hours
+    if "skill" in body.model_fields_set:
+        upd["skill"] = (body.skill or "").strip().lower() or None
     for k in ("title", "details", "priority"):
         if (v := getattr(body, k)) is not None:
             upd[k] = v.strip() if isinstance(v, str) else v
@@ -451,3 +460,40 @@ def my_projects(user: dict, limit: int = 4) -> list[dict]:
     items = [_summary(p, user, names) for p in rows]
     items.sort(key=lambda x: ({"red": 0, "amber": 1, "green": 2}[x["health"]["level"]], x["end_date"] or "9999"))
     return [{k: x[k] for k in ("id", "name", "key", "health", "end_date", "next_milestone")} for x in items[:limit]]
+
+
+@router.post("/{pid}/notion")
+def to_notion(pid: str, user: dict = Depends(ready_user)) -> dict:
+    """Phase 16: the project's status (health, milestones, latest AI report, board counts) as a new Notion page."""
+    from .. import notion
+    if not notion.configured():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Notion isn't set up. Ask HR to add NOTION_TOKEN and NOTION_PARENT_PAGE_ID to backend/.env.")
+    full = get_project(pid, user)
+    h = full["health"]
+    level = {"green": "On track", "amber": "Needs attention", "red": "At risk"}[h["level"]]
+    blocks = [notion.para(f"{level} · {h['done']}/{h['total']} tasks done ({h['progress']}%) · owner {full['owner_name']} · exported by {user['name']}")]
+    flags = [f["text"] for f in h["flags"]]
+    if flags:
+        blocks += [notion.heading("Health")] + [notion.bullet(f) for f in flags]
+    rep = (full.get("reports") or [None])[0]
+    if rep:
+        blocks += [notion.heading("Latest status report"), notion.para(rep["headline"])]
+        for label, key in (("Done", "done"), ("Next", "next"), ("Risks", "risks"), ("Needs a decision", "asks")):
+            if rep.get(key):
+                blocks += [notion.para(label + ":")] + [notion.bullet(x) for x in rep[key]]
+    if full["milestones"]:
+        blocks += [notion.heading("Milestones"), notion.table(["Milestone", "Due", "Done", "Tasks"],
+                                                              [[m["name"], m["due_date"], "yes" if m["done"] else "no", f"{m['tasks_done']}/{m['tasks']}"] for m in full["milestones"]])]
+    cols = {"todo": "To do", "in_progress": "In progress", "review": "Review", "done": "Done"}
+    blocks += [notion.heading("Board"), notion.table(["Task", "Column", "Who", "Due"],
+                                                     [[t["title"], cols[t["column"]], t["assignee_name"] or "—", t["due_date"] or "—"] for t in full["tasks"]])]
+    try:
+        page = notion.create_page(f"{full['name']} ({full['key']}) status · {planning_today()}", blocks)
+    except notion.NotionError as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(e)) from e
+    return {"url": page["url"]}
+
+
+def planning_today() -> str:
+    from .. import planning
+    return planning.today_str()

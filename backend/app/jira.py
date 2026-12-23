@@ -174,7 +174,7 @@ def sync() -> dict:
                 continue
             fields = {"user_id": uid, "title": f"{i['key']}: {i['summary']}", "details": " · ".join(x for x in [i["type"], i["status"], i["sprint"]["name"] if i["sprint"] else None] if x),
                       "priority": i["priority"], "due_date": i["due_date"], "status": i["category"], "jira_url": f"{base}/browse/{i['key']}",
-                      "jira_status": i["status"], "jira_sprint": i["sprint"]["name"] if i["sprint"] else None, "updated_at": now,
+                      "jira_status": i["status"], "jira_points": i.get("points"), "jira_sprint": i["sprint"]["name"] if i["sprint"] else None, "updated_at": now,
                       "completed_at": ((task or {}).get("completed_at") or now) if i["category"] == "done" else None}
             if task:
                 if task["user_id"] != uid and task.get("google_event_id"):
