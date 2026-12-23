@@ -73,6 +73,8 @@ def public_task(t: dict) -> dict:
         "email_id": t.get("email_id"), "email_subject": t.get("email_subject"), "email_from": t.get("email_from"),
         "overdue": t["status"] == "open" and bool(due) and due < d,
         "created_at": iso(t.get("created_at")), "completed_at": iso(t.get("completed_at")),
+        "in_google_calendar": bool(t.get("google_event_id")), "calendar_link": t.get("calendar_link"),
+        "calendar_conflicts": t.get("calendar_conflicts") or [],
     }
 
 
@@ -102,7 +104,9 @@ def create_task(body: TaskIn, user: dict = Depends(ready_user)) -> dict:
         data["due_time"] = None
     doc = new_task(user["_id"], data, source="manual")
     get_db().tasks.insert_one(doc)
-    return public_task(doc)
+    from .. import calsync
+    calsync.push_task_if_enabled(user["_id"], doc)
+    return public_task(get_db().tasks.find_one({"_id": doc["_id"]}))
 
 
 @router.patch("/tasks/{task_id}")
@@ -128,14 +132,27 @@ def update_task(task_id: str, body: TaskPatch, user: dict = Depends(ready_user))
         upd["status"] = body.status
         upd["completed_at"] = datetime.now(timezone.utc) if body.status == "done" else None
     db.tasks.update_one({"_id": task_id}, {"$set": upd})
-    return public_task(db.tasks.find_one({"_id": task_id}))
+    t = db.tasks.find_one({"_id": task_id})
+    if t.get("google_event_id"):  # keep the Google Calendar copy in step
+        from .. import calsync
+        if not t.get("due_date"):
+            calsync.remove_task_event(user["_id"], t)
+        else:
+            calsync.push_task(user["_id"], t, force=True)
+        t = db.tasks.find_one({"_id": task_id})
+    return public_task(t)
 
 
 @router.delete("/tasks/{task_id}")
 def delete_task(task_id: str, user: dict = Depends(ready_user)) -> dict:
-    r = get_db().tasks.delete_one({"_id": task_id, "user_id": user["_id"]})
-    if not r.deleted_count:
+    db = get_db()
+    t = db.tasks.find_one({"_id": task_id, "user_id": user["_id"]})
+    if not t:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found.")
+    if t.get("google_event_id"):
+        from .. import calsync
+        calsync.remove_task_event(user["_id"], t)
+    db.tasks.delete_one({"_id": task_id})
     return {"ok": True}
 
 

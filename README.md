@@ -5,9 +5,9 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 | Phase | What it adds | Status |
 |---|---|---|
 | 1 | Sign-in with employee ID, email or phone; four roles (Employee, Team Lead, Manager, HR), each with its own dashboard and pages | Done |
-| 2 | Gmail: AI reads new work email and turns requests, meetings and deadlines into simple tasks on a calendar | **Done** |
-| 3 | Google Calendar sync, and leave and holidays on the same calendar | Next |
-| 4 | Excel import of leaves and holidays (dates + reason), checked by AI and placed on the calendar | Planned |
+| 2 | Gmail: AI reads new work email and turns requests, meetings and deadlines into simple tasks on a calendar | Done |
+| 3 | One calendar with tasks, Google Calendar, leave and holidays; leave requests with approval; HR holiday list | **Done** |
+| 4 | Excel import of leaves and holidays (dates + reason), checked by AI and placed on the calendar | Next |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
@@ -49,16 +49,16 @@ There is no sample data: everything you see comes from the people HR adds.
 
 Each person only receives the data their role allows; the server checks this on every request, not just the menu.
 
-## Connect Gmail and AI (Phase 2)
+## Connect Google (Gmail + Calendar) and AI
 
 Phase 1 works without this. To turn on email-to-tasks, the person who runs CommitmentOS does these steps once. Put every value into `backend\.env` yourself with Notepad. Don't paste keys into chat, GitHub or screenshots.
 
 **1. Google Cloud (for Gmail)** — https://console.cloud.google.com
 1. Create a project (for example "CommitmentOS").
-2. **APIs & Services → Library**: search for **Gmail API** and press **Enable**.
+2. **APIs & Services → Library**: enable the **Gmail API** and the **Google Calendar API**.
 3. **Google Auth Platform → Branding / Audience** (called "OAuth consent screen" in older menus): app name "CommitmentOS", your email as support and developer contact, user type **External**. Leave it in **Testing**.
 4. **Audience → Test users**: add the Gmail address of every person who will connect (up to 100).
-5. **Data access**: add the scope `https://www.googleapis.com/auth/gmail.readonly`.
+5. **Data access**: add the scopes `https://www.googleapis.com/auth/gmail.readonly` and `https://www.googleapis.com/auth/calendar.events`.
 6. **Clients → Create client**: type **Web application**. Under **Authorised redirect URIs** add exactly:
    `http://localhost:5173/api/gmail/callback`
 7. Copy the **Client ID** and **Client secret** into `GOOGLE_CLIENT_ID=` and `GOOGLE_CLIENT_SECRET=` in `backend\.env`.
@@ -69,7 +69,7 @@ Phase 1 works without this. To turn on email-to-tasks, the person who runs Commi
 
 **3.** Run `setup.bat` again (it adds the new settings and an encryption key to `.env` without touching your values), then `start.bat`.
 
-Then each person opens **Email → Connect Gmail**, picks their Google account and allows read access. Always open the app at **http://localhost:5173** (not 127.0.0.1), or Google sends you back to an address where you're not signed in.
+Then each person opens **Email → Connect Google**, picks their Google account and ticks both boxes (Gmail and Calendar). Anyone who connected in Phase 2 presses **Give the missing access** once to add Calendar. Always open the app at **http://localhost:5173** (not 127.0.0.1), or Google sends you back to an address where you're not signed in.
 
 What happens next:
 - The first check reads the last 3 days of the inbox; after that, new mail every 10 minutes (`GMAIL_SYNC_MINUTES`), or when you press **Check now**. Promotions, social and forum mail are skipped.
@@ -83,6 +83,25 @@ Good to know:
 - While the Google app is in **Testing**, Google ends the access after 7 days and people need to press Connect Gmail again. Keeping it longer means publishing the app and going through Google's review for Gmail access.
 - **Disconnect** removes Google access and the stored emails. Tasks stay.
 - On Gemini's free tier, Google may use what you send it to improve its products. Use a paid key for company mail.
+
+## Calendar, leave and holidays (Phase 3)
+
+**Calendar page** shows, for each person: their tasks, their Google Calendar events, their leave, their team's leave and the holidays. Each kind can be switched on or off.
+
+- Google Calendar events are read for the last 14 days and the next 90, on connect, every 10 minutes and with **Refresh**. Declined and cancelled events are left out. Only the owner sees them.
+- A task with a date can be added to Google Calendar with the calendar-plus button. If it clashes with an existing event, you're asked first; nothing is double-booked without your OK. Editing, finishing or deleting the task updates or removes that event.
+- "Add new dated tasks to Google" (off by default) adds them automatically, but still skips any that clash and marks them.
+- "Add my approved leave" (on by default) puts approved leave in your Google Calendar as an all-day event.
+- CommitmentOS only ever changes or deletes events it created itself.
+
+**Leave page**
+- Anyone applies with a type, dates (or half a day) and a reason. Weekends and holidays aren't counted.
+- It goes to their Team Lead, else their Manager, else HR. A Team Lead's leave goes to their Manager.
+- Approvers see a **To approve** tab and a banner on the dashboard. Declining needs a short reason, which the person sees.
+- Teammates see who's away and when, never the reason or pending requests.
+- Approved leave can be cancelled until it's over.
+
+**Holidays page**: everyone sees the list; HR adds and removes holidays. Optional holidays show on the calendar but still count as working days.
 
 ## Security in Phase 1
 
@@ -100,7 +119,7 @@ cd backend
 .venv/bin/python -m pytest -q          (macOS/Linux)
 ```
 
-The 23 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2 tests replace Google and Gemini with fake replies. None of them test a real MongoDB, Gmail account or Gemini key.
+The 29 backend tests run on an in-memory stand-in for MongoDB (mongomock), so they need no database. The Phase 2 and 3 tests replace Google and Gemini with fake replies. None of them test a real MongoDB, Google account or Gemini key.
 
 `backend/tests/mock_server.py` starts the API on that in-memory stand-in for checking the screens. It is **for testing only**: nothing is saved, and it must not be used for real work.
 

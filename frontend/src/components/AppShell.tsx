@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import * as Dropdown from "@radix-ui/react-dropdown-menu";
-import { CalendarCheck, History, LayoutDashboard, Mail, LogOut, Menu, Moon, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarDays, History, LayoutDashboard, Mail, PartyPopper, TreePalm, LogOut, Menu, Moon, Sun, UserCog, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -13,29 +13,41 @@ type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
 const NAV: Record<Role, NavItem[]> = {
   employee: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+    { to: "/calendar", label: "Calendar", icon: CalendarDays },
     { to: "/tasks", label: "My tasks", icon: CalendarCheck },
     { to: "/email", label: "Email", icon: Mail },
+    { to: "/leave", label: "Leave", icon: TreePalm },
+    { to: "/holidays", label: "Holidays", icon: PartyPopper },
     { to: "/team", label: "My team", icon: Users },
     { to: "/profile", label: "My profile", icon: UserRound },
   ],
   team_lead: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+    { to: "/calendar", label: "Calendar", icon: CalendarDays },
     { to: "/tasks", label: "My tasks", icon: CalendarCheck },
     { to: "/email", label: "Email", icon: Mail },
+    { to: "/leave", label: "Leave", icon: TreePalm },
+    { to: "/holidays", label: "Holidays", icon: PartyPopper },
     { to: "/team", label: "My team", icon: Users },
     { to: "/profile", label: "My profile", icon: UserRound },
   ],
   manager: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+    { to: "/calendar", label: "Calendar", icon: CalendarDays },
     { to: "/tasks", label: "My tasks", icon: CalendarCheck },
     { to: "/email", label: "Email", icon: Mail },
+    { to: "/leave", label: "Leave", icon: TreePalm },
+    { to: "/holidays", label: "Holidays", icon: PartyPopper },
     { to: "/team", label: "My teams", icon: Users },
     { to: "/profile", label: "My profile", icon: UserRound },
   ],
   hr: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+    { to: "/calendar", label: "Calendar", icon: CalendarDays },
     { to: "/tasks", label: "My tasks", icon: CalendarCheck },
     { to: "/email", label: "Email", icon: Mail },
+    { to: "/leave", label: "Leave", icon: TreePalm },
+    { to: "/holidays", label: "Holidays", icon: PartyPopper },
     { to: "/employees", label: "Employees", icon: UserCog },
     { to: "/activity", label: "Sign-in activity", icon: History },
     { to: "/profile", label: "My profile", icon: UserRound },
@@ -75,7 +87,7 @@ export default function AppShell() {
           </NavLink>
         ))}
       </nav>
-      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 2 · Email to tasks</div>
+      <div className="border-t px-5 py-3 text-[11px] text-muted">Phase 3 · Calendar and leave</div>
     </aside>
   );
 

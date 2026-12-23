@@ -19,8 +19,14 @@ LABELS = {
     "password_reset": "Reset a password",
     "user_activated": "Reactivated an account",
     "user_deactivated": "Deactivated an account",
-    "gmail_connected": "Connected Gmail",
-    "gmail_disconnected": "Disconnected Gmail",
+    "gmail_connected": "Connected Google",
+    "gmail_disconnected": "Disconnected Google",
+    "leave_requested": "Applied for leave",
+    "leave_approved": "Approved leave",
+    "leave_rejected": "Declined leave",
+    "leave_cancelled": "Cancelled leave",
+    "holiday_added": "Added a holiday",
+    "holiday_removed": "Removed a holiday",
 }
 
 

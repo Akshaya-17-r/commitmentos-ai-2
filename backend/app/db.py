@@ -42,6 +42,11 @@ def ensure_indexes(db: Database) -> None:
     db.emails.create_index([("user_id", ASCENDING), ("gmail_id", ASCENDING)], unique=True)
     db.emails.create_index([("user_id", ASCENDING), ("received_at", DESCENDING)])
     db.tasks.create_index([("user_id", ASCENDING), ("status", ASCENDING), ("due_date", ASCENDING)])
+    # Phase 3
+    db.calendar_events.create_index([("user_id", ASCENDING), ("start_date", ASCENDING)])
+    db.leaves.create_index([("user_id", ASCENDING), ("start_date", ASCENDING)])
+    db.leaves.create_index([("status", ASCENDING), ("approver_id", ASCENDING)])
+    db.holidays.create_index([("date", ASCENDING)], unique=True)
 
 
 def ping() -> bool:
