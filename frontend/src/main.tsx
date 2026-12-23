@@ -26,6 +26,7 @@ import IntegrationsPage from "@/pages/Integrations";
 import ProjectsPage, { ProjectPage } from "@/pages/Projects";
 import PlanningPage from "@/pages/Planning";
 import TimesheetsPage from "@/pages/Timesheets";
+import ApprovalsPage from "@/pages/Approvals";
 import ReportsPage from "@/pages/Reports";
 
 if (localStorage.getItem("cos.theme") === "dark") document.documentElement.classList.add("dark");
@@ -64,6 +65,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="projects" element={<ProjectsPage />} />
               <Route path="planning" element={<PlanningPage />} />
               <Route path="timesheets" element={<TimesheetsPage />} />
+              <Route path="approvals" element={<Protected roles={["team_lead", "manager", "hr"]}><ApprovalsPage /></Protected>} />
               <Route path="reports" element={<ReportsPage />} />
               <Route path="projects/:id" element={<ProjectPage />} />
               <Route path="integrations" element={<Protected roles={["hr"]}><IntegrationsPage /></Protected>} />
@@ -88,3 +90,9 @@ createRoot(document.getElementById("root")!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+// Installable app: the service worker keeps only the app's own files (never /api data).
+// It needs HTTPS or localhost, and runs on the built app ("npm run phone"), not in "npm run dev".
+if ("serviceWorker" in navigator && import.meta.env.PROD && window.isSecureContext) {
+  window.addEventListener("load", () => { navigator.serviceWorker.register("/sw.js").catch(() => {}); });
+}

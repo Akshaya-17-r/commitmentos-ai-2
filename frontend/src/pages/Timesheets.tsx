@@ -20,6 +20,7 @@ interface Sheet { id: string; user_id: string; name: string; week: string; statu
 const STATUS: Record<Week["status"], [string, Tone]> = { draft: ["Not submitted", "neutral"], submitted: ["Waiting for approval", "warning"], approved: ["Approved", "success"], rejected: ["Sent back", "danger"] };
 const addDays = (iso: string, n: number) => { const d = new Date(iso + "T00:00"); d.setDate(d.getDate() + n); return d.toLocaleDateString("en-CA"); };
 const mondayOf = (iso: string) => { const d = new Date(iso + "T00:00"); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return d.toLocaleDateString("en-CA"); };
+const weekday = (iso: string) => new Date(iso + "T00:00").toLocaleDateString(undefined, { weekday: "short" });
 const dayHead = (iso: string) => new Date(iso + "T00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
 
 export default function TimesheetsPage() {
@@ -50,6 +51,7 @@ function WeekTab({ initial, userId }: { initial?: string | null; userId?: string
   const q = useQuery({ queryKey: key, queryFn: () => get<Week>(`/timesheets/week?start=${week}${userId ? `&user_id=${userId}` : ""}`) });
   const [rows, setRows] = useState<Row[]>([]);
   const [dirty, setDirty] = useState(false);
+  const [day, setDay] = useState<string | null>(null);
   useEffect(() => { if (q.data) { setRows(q.data.rows); setDirty(false); } }, [q.data]);
   const save = useMutation({
     mutationFn: () => put<Week>("/timesheets/week", { start: week, rows: rows.map((r) => ({ task_id: r.task_id, project_id: r.project_id, label: r.label, hours: r.hours })) }),
@@ -78,6 +80,7 @@ function WeekTab({ initial, userId }: { initial?: string | null; userId?: string
     setRows([...rows, r]); setDirty(true);
   };
   const used = new Set(rows.map((r) => r.key));
+  const pickDay = day && w.days.includes(day) ? day : (w.days.includes(w.today) ? w.today : w.days[0]);
   return (
     <Card>
       <CardHeader title={userId ? `${w.owner.name}: week of ${fmtDate(w.week)}` : `Week of ${fmtDate(w.week)}`} icon={Clock}
@@ -88,7 +91,38 @@ function WeekTab({ initial, userId }: { initial?: string | null; userId?: string
           <Button variant="outline" size="sm" onClick={() => setWeek(mondayOf(today))} disabled={week === mondayOf(today)}>This week</Button>
           <Button variant="outline" size="sm" aria-label="Next week" onClick={() => setWeek(addDays(week, 7))} disabled={week >= mondayOf(today)}><ChevronRight /></Button>
         </div>} />
-      <div className="overflow-x-auto">
+      {/* Phones: one day at a time, big inputs. */}
+      <div className="md:hidden">
+        <div className="grid grid-cols-7 gap-1 border-b px-2 py-2" role="tablist" aria-label="Day">
+          {w.days.map((d) => (
+            <button key={d} role="tab" aria-selected={d === pickDay} onClick={() => setDay(d)}
+              className={cn("flex flex-col items-center rounded-lg py-1.5 text-[11px]", d === pickDay ? "bg-primary text-primary-fg" : "text-muted", w.expected[d] === 0 && d !== pickDay && "opacity-60")}>
+              <span>{weekday(d)}</span><span className="text-sm font-semibold">{+d.slice(8)}</span>
+              <span className={cn("tabular-nums", d !== pickDay && w.expected[d] > 0 && d <= w.today && perDay[d] < w.expected[d] && "text-warning")}>{perDay[d] ? `${perDay[d]} h` : "–"}</span>
+            </button>
+          ))}
+        </div>
+        <ul className="divide-y">
+          {rows.map((r, i) => (
+            <li key={r.key} className="flex items-center gap-3 px-4 py-2.5">
+              <div className="min-w-0 flex-1">
+                {!r.task_id && !r.project_id && ed
+                  ? <Input aria-label="What was it?" value={r.label} placeholder="e.g. Team meeting" onChange={(e) => { setRows(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x))); setDirty(true); }} className="h-10" />
+                  : <div className="text-sm">{r.label}{r.project_id && !r.task_id && <Badge tone="info" className="ml-2">Project</Badge>}</div>}
+                <div className="text-xs text-muted">Week: {Object.values(r.hours).reduce((a, b) => a + b, 0) || 0} h</div>
+              </div>
+              {ed && pickDay <= w.today
+                ? <input aria-label={`${r.label || "Other"} on ${dayHead(pickDay)}`} type="number" inputMode="decimal" min={0} max={24} step={0.25} value={r.hours[pickDay] || ""} placeholder="0"
+                    onChange={(e) => setCell(i, pickDay, e.target.value)} className="h-11 w-20 rounded-lg border bg-surface px-2 text-center text-base tabular-nums focus-visible:outline-2 focus-visible:outline-primary" />
+                : <span className="w-16 text-right tabular-nums">{r.hours[pickDay] ? `${r.hours[pickDay]} h` : "–"}</span>}
+              {ed && <button aria-label={`Remove ${r.label || "row"}`} onClick={() => { setRows(rows.filter((_, j) => j !== i)); setDirty(true); }} className="p-2 text-muted hover:text-danger"><Trash2 className="size-4" /></button>}
+            </li>
+          ))}
+        </ul>
+        {rows.length > 0 && <div className="flex justify-between border-t bg-surface-2/50 px-4 py-2.5 text-sm font-medium"><span>{dayHead(pickDay)}: {perDay[pickDay] || 0} h{w.expected[pickDay] ? ` of ${w.expected[pickDay]} h` : ""}</span><span className="tabular-nums">Week {total} h</span></div>}
+        {ed && pickDay > w.today && rows.length > 0 && <p className="px-4 pb-3 text-xs text-muted">You can log time for today and earlier days.</p>}
+      </div>
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-sm">
           <thead><tr className="border-b text-xs text-muted">
             <th className="px-5 py-2 text-left font-medium">Work</th>
@@ -118,17 +152,17 @@ function WeekTab({ initial, userId }: { initial?: string | null; userId?: string
             </tr>
           </tbody>
         </table>
-        {!rows.length && <Empty icon={Clock} title={ed ? "Add the work you did this week" : "No time logged this week"} />}
       </div>
+      {!rows.length && <Empty icon={Clock} title={ed ? "Add the work you did this week" : "No time logged this week"} />}
       {ed && w.suggest && (
         <CardBody className="flex flex-wrap items-center gap-2 border-t">
-          <Select aria-label="Add a row" value="" onChange={(e) => addRow(e.target.value)} className="h-9 w-72">
+          <Select aria-label="Add a row" value="" onChange={(e) => addRow(e.target.value)} className="h-10 w-full sm:h-9 sm:w-72">
             <option value="">+ Add a row…</option>
             <optgroup label="My tasks">{w.suggest.tasks.filter((t) => !used.has(t.id)).map((t) => <option key={t.id} value={`t:${t.id}`}>{t.title}</option>)}</optgroup>
             <optgroup label="Projects">{w.suggest.projects.filter((p) => !used.has("p:" + p.id)).map((p) => <option key={p.id} value={`p:${p.id}`}>{p.name}</option>)}</optgroup>
             <option value="o:new">Other (meeting, support, training…)</option>
           </Select>
-          <div className="ml-auto flex gap-2">
+          <div className="flex w-full gap-2 sm:ml-auto sm:w-auto [&>button]:flex-1 sm:[&>button]:flex-none">
             <Button variant="outline" onClick={() => save.mutate()} loading={save.isPending} disabled={!dirty}>Save</Button>
             <Button onClick={() => submit.mutate()} loading={submit.isPending} disabled={!total}><Send />Submit week</Button>
           </div>
@@ -141,7 +175,7 @@ function WeekTab({ initial, userId }: { initial?: string | null; userId?: string
   );
 }
 
-function ApprovalsTab() {
+export function ApprovalsTab() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["ts-approvals"], queryFn: () => get<{ pending: Sheet[]; missing_last_week: { id: string; name: string; week: string }[]; recent: Sheet[] }>("/timesheets/approvals") });
   const [open, setOpen] = useState<Sheet | null>(null);

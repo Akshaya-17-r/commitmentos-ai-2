@@ -14,10 +14,23 @@ from .db import get_db
 TOUCH_EVERY = timedelta(minutes=5)
 
 
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
 def client_ip(request: Request | None) -> str:
+    """The real address of the person. The web server on this computer passes requests on and
+    adds the caller's address as the last X-Forwarded-For entry, so that header is trusted only
+    when the request itself comes from this computer; anything a phone writes there itself
+    sits earlier in the list and is ignored."""
     if request is None or request.client is None:
         return "unknown"
-    return request.client.host
+    peer = request.client.host
+    fwd = request.headers.get("x-forwarded-for")
+    if peer in LOOPBACK and fwd:
+        last = fwd.split(",")[-1].strip()
+        if last:
+            return last
+    return peer
 
 
 def _device(ua: str) -> str:

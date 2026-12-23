@@ -107,7 +107,7 @@ function MyLeave() {
   );
 }
 
-function Approvals({ items, loading }: { items?: Leave[]; loading: boolean }) {
+export function Approvals({ items, loading }: { items?: Leave[]; loading: boolean }) {
   const qc = useQueryClient();
   const [declining, setDeclining] = useState<Leave | null>(null);
   const [note, setNote] = useState("");

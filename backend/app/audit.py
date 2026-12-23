@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from fastapi import Request
 
 from .db import get_db
+from .sessions import client_ip
 
 LABELS = {
     "setup": "Created the first HR account",
@@ -66,7 +67,7 @@ def record(action: str, request: Request | None, actor: dict | None = None, targ
         "target_id": target["_id"] if target else None,
         "target_name": target["name"] if target else None,
         "detail": detail,
-        "ip": request.client.host if request and request.client else None,
+        "ip": client_ip(request) if request and request.client else None,
     })
 
 

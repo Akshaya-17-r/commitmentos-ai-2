@@ -12,7 +12,10 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export default function TasksPage() {
   const q = useQuery({ queryKey: ["tasks", "all"], queryFn: () => get<{ items: Task[]; today: string }>("/tasks?state=all"), refetchInterval: 60_000 });
-  const [view, setView] = useState<"calendar" | "list">(() => (localStorage.getItem("cos.tasksView") as "list") || "calendar");
+  const [view, setView] = useState<"calendar" | "list">(() => {
+    try { const v = localStorage.getItem("cos.tasksView"); if (v === "list" || v === "calendar") return v; } catch { /* storage off */ }
+    return window.matchMedia("(max-width: 767px)").matches ? "list" : "calendar"; // phones start with the list
+  });
   const [editing, setEditing] = useState<Task | "new" | null>(null);
   const today = q.data?.today || isoDay(new Date());
   const [selected, setSelected] = useState<string>(today);

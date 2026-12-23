@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview --port 5173",
-    "typecheck": "tsc -b --noEmit"
+    "typecheck": "tsc -b --noEmit",
+    "phone": "vite build && vite preview --host 0.0.0.0"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "1.3.6",
@@ -28,6 +29,7 @@
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
     "@vitejs/plugin-react": "6.4.0",
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2",

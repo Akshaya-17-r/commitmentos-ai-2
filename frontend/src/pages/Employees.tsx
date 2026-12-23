@@ -52,7 +52,7 @@ export default function EmployeesPage() {
         {list.isLoading ? <Spinner /> : list.error ? <p className="p-5 text-sm text-danger">{(list.error as Error).message}</p> :
           !list.data?.items.length ? <Empty icon={Users} title={debounced || role ? "No one matches these filters" : "No employees yet"} text={debounced || role ? undefined : "Add your first employee to get started."} /> : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="stack-table w-full text-sm">
               <thead className="bg-surface-2 text-left text-xs text-muted">
                 <tr><th className="px-4 py-2.5 font-medium">Employee</th><th className="px-4 py-2.5 font-medium">Role</th><th className="px-4 py-2.5 font-medium">Reports to</th><th className="px-4 py-2.5 font-medium">Account</th><th className="px-4 py-2.5" /></tr>
               </thead>

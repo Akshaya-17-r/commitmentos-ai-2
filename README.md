@@ -300,6 +300,24 @@ People are matched by **work email** (Slack profile email = CommitmentOS email).
 
 `MS_FEATURES` (default `chat,mail,calendar`) decides what Microsoft sign-in asks for. People who connected before a feature was added see a note on **My profile** asking them to reconnect. **Check all connections** (and `check.bat`) also checks Zoom and Notion.
 
+## On your phone (Phase 18)
+
+The app works on phone screens: a tab bar at the bottom (Home, Tasks, Time, Calendar, or Approvals for Team Leads, Managers and HR, and More for every other page), timesheets one day at a time with big number boxes, an **Approvals** page with leave and timesheets together, and a notice when you're offline.
+
+**Open it on your phone and install it**
+
+1. Laptop and phone on the same Wi-Fi.
+2. Run `start-phone.bat` (Windows) or `./start-phone.sh`. Windows may ask to let Node.js through the firewall: allow **Private networks** only.
+3. The Phone window shows `Network: https://192.168.x.x:5174`. Open that on your phone.
+4. The phone warns that the connection isn't private, because the certificate was made on your laptop. Tap **Advanced → Continue**.
+5. Sign in. On Android Chrome: menu → **Install app**. On iPhone Safari: Share → **Add to Home Screen**.
+
+Notes:
+- While phone mode runs, anyone on the same Wi-Fi can reach the sign-in page, so use it on a network you trust and keep two-step sign-in on for HR.
+- Connect Google, Microsoft and Slack accounts from the laptop (their sign-in pages return to `localhost`). Once connected, everything shows on the phone too.
+- The installed app keeps only its own files on the phone (no tasks, mail or other data). Without a connection it opens and says you're offline.
+- `start.bat` is unchanged and stays on `localhost` only.
+
 ## Security hardening (Phase 17)
 
 - **Two-step sign-in.** On **My profile → Two-step sign-in**, scan the QR code with any authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…) and type the 6-digit code. You get 8 one-time recovery codes; save them. After that, signing in asks for the code from your phone.
