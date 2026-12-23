@@ -14,6 +14,7 @@ os.environ.setdefault("JIRA_BASE_URL", "https://acme-test.atlassian.net")
 os.environ.setdefault("JIRA_EMAIL", "bot@example.com")
 os.environ.setdefault("JIRA_API_TOKEN", "test-jira-token")
 os.environ.setdefault("JIRA_SYNC_MINUTES", "0")
+os.environ.setdefault("GOOGLE_DRIVE_ENABLED", "false")  # Phase 2 tests check the exact Google scopes; Drive is tested in Phase 16
 
 import mongomock  # noqa: E402
 import pytest  # noqa: E402

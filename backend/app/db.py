@@ -39,7 +39,7 @@ def ensure_indexes(db: Database) -> None:
     # Phase 2
     db.gmail_accounts.create_index([("user_id", ASCENDING)], unique=True)
     db.oauth_states.create_index([("state", ASCENDING)], unique=True)
-    db.emails.create_index([("user_id", ASCENDING), ("gmail_id", ASCENDING)], unique=True)
+    _email_indexes(db)
     db.emails.create_index([("user_id", ASCENDING), ("received_at", DESCENDING)])
     db.tasks.create_index([("user_id", ASCENDING), ("status", ASCENDING), ("due_date", ASCENDING)])
     # Phase 3
@@ -75,6 +75,8 @@ def ensure_indexes(db: Database) -> None:
     db.time_entries.create_index([("project_id", ASCENDING)])
     db.timesheets.create_index([("user_id", ASCENDING), ("week", ASCENDING)])
     db.timesheets.create_index([("status", ASCENDING), ("week", ASCENDING)])
+    db.load_snapshots.create_index([("date", ASCENDING)])
+    db.load_snapshots.create_index([("user_id", ASCENDING), ("date", ASCENDING)])
     db.chat_messages.create_index([("user_id", ASCENDING), ("at", ASCENDING)])
     # Phase 8
     db.assistant_actions.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
@@ -86,3 +88,19 @@ def ping() -> bool:
         return True
     except Exception:
         return False
+
+
+
+def _email_indexes(db: Database) -> None:
+    """Gmail and (Phase 16) Outlook mail share one collection: each ID is unique only among its own kind.
+    Databases from before Phase 16 have a plain unique (user_id, gmail_id) index; it is replaced once."""
+    from pymongo.errors import OperationFailure
+    for name, info in db.emails.index_information().items():
+        if info.get("key") == [("user_id", 1), ("gmail_id", 1)] and "partialFilterExpression" not in info:
+            db.emails.drop_index(name)
+    for field in ("gmail_id", "outlook_id"):
+        try:
+            db.emails.create_index([("user_id", ASCENDING), (field, ASCENDING)], unique=True, name=f"user_{field}_unique",
+                                   partialFilterExpression={field: {"$exists": True}})
+        except OperationFailure:
+            pass  # already there

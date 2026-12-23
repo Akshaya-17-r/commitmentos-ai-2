@@ -50,6 +50,19 @@ class Settings(BaseSettings):
     # Leave handover (Algorithm 1): propose moving work that can't be finished before leave.
     handover_enabled: bool = True
 
+    # Phase 16: Zoom links for meetings (Server-to-Server OAuth app, scope meeting:write:meeting:admin).
+    zoom_account_id: str = ""
+    zoom_client_id: str = ""
+    zoom_client_secret: str = ""
+    zoom_host: str = ""  # email of the Zoom user who hosts; empty = the app's owner
+    # Phase 16: Notion export (internal integration token; share the parent page with the integration).
+    notion_token: str = ""
+    notion_parent_page_id: str = ""
+    # Phase 16: what Microsoft sign-in may read: any of chat, mail, calendar (comma-separated).
+    ms_features: str = "chat,mail,calendar"
+    # Phase 16: let people save reports to Google Drive (adds the drive.file scope at Google sign-in).
+    google_drive_enabled: bool = True
+
     # Where people open the app; used for links in Slack and Teams messages.
     app_url: str = "http://localhost:5173"
 

@@ -27,7 +27,8 @@ export default function MeetingsPage() {
   const [chosen, setChosen] = useState<Record<string, "required" | "optional">>({});
   const [q, setQ] = useState("");
   const todayIso = isoDay(new Date());
-  const [f, setF] = useState({ title: "", agenda: "", duration: 30, start: todayIso, end: isoDay(new Date(Date.now() + 6 * 86400000)), add_meet: true, location: "" });
+  const [f, setF] = useState({ title: "", agenda: "", duration: 30, start: todayIso, end: isoDay(new Date(Date.now() + 6 * 86400000)), add_meet: true, video: "meet" as "meet" | "zoom" | "none", location: "" });
+  const extras = useQuery({ queryKey: ["extras"], queryFn: () => get<{ zoom: boolean }>("/integrations/available") });
   const [result, setResult] = useState<Suggest | null>(null);
   const [pick, setPick] = useState<Slot | null>(null);
   const [error, setError] = useState("");
@@ -42,7 +43,7 @@ export default function MeetingsPage() {
   const book = useMutation({
     mutationFn: async (force: boolean) => post<{ meeting?: Meeting; note?: string | null; needs_confirm?: boolean; message?: string; clashes?: { name: string; state: string }[] }>("/meetings", {
       title: f.title.trim(), agenda: f.agenda.trim(), required: ids("required"), optional: ids("optional"), date: pick!.date, start: pick!.start,
-      duration: f.duration, add_meet: f.add_meet, location: f.location.trim(), force,
+      duration: f.duration, add_meet: f.video === "meet", video: f.video, location: f.location.trim(), force,
     }),
     onSuccess: (r) => {
       if (r.needs_confirm) {
@@ -132,7 +133,8 @@ export default function MeetingsPage() {
                 <Field label="Agenda (optional)"><Input value={f.agenda} onChange={(e) => setF({ ...f, agenda: e.target.value })} maxLength={1000} placeholder="Backlog, capacity, risks" /></Field>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Room (optional)"><Input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} maxLength={200} placeholder="Room 4" /></Field>
-                  <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={f.add_meet} onChange={(e) => setF({ ...f, add_meet: e.target.checked })} className="accent-[var(--color-primary)]" />Add a Google Meet link</label>
+                  <Field label="Video call"><Select value={f.video} onChange={(e) => setF({ ...f, video: e.target.value as typeof f.video })}>
+                    <option value="meet">Google Meet</option>{extras.data?.zoom && <option value="zoom">Zoom</option>}<option value="none">No video link</option></Select></Field>
                 </div>
                 <div className="flex justify-end gap-2">
                   <Button variant="outline" onClick={() => setPick(null)}>Back</Button>
@@ -170,7 +172,7 @@ function MeetingList() {
                 <div className="text-xs text-muted">{m.mine ? "You organised" : `From ${m.organizer_name}`} · {m.duration} min{m.location ? ` · ${m.location}` : ""} · {m.attendees.map((a) => `${a.name}${a.response === "yes" ? " ✓" : a.response === "no" ? " ✗" : a.response === "maybe" ? " ?" : ""}`).join(", ")}</div>
                 {m.agenda && <div className="mt-0.5 text-sm text-muted">{m.agenda}</div>}
                 <div className="mt-1 flex flex-wrap gap-3 text-xs">
-                  {m.meet && <a href={m.meet} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline"><Video className="size-3" />Join Meet</a>}
+                  {m.meet && <a href={m.meet} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline"><Video className="size-3" />{(m as Meeting & { video?: string }).video === "zoom" ? "Join Zoom" : "Join Meet"}</a>}
                   {m.link && <a href={m.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">Open in Google<ExternalLink className="size-3" /></a>}
                   {!m.google_invites && <span className="text-muted">Not in Google Calendar</span>}
                 </div>
