@@ -30,6 +30,7 @@ function messageFrom(body: unknown, status: number): string {
   if (typeof d === "string") return d;
   if (Array.isArray(d) && d.length) return (d as Issue[]).slice(0, 3).map(plain).join(" · ");
   if (status === 0) return "Can't reach the server. Is the backend running?";
+  if (status >= 500) return "Something went wrong on the server. Look at the CommitmentOS API window for the error, then try again.";
   return "Something went wrong. Please try again.";
 }
 
@@ -46,11 +47,13 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     throw new ApiError(0, messageFrom(null, 0));
   }
   const text = await res.text();
-  const body = text ? JSON.parse(text) : null;
+  let body: unknown = null, unreadable = false;
+  try { body = text ? JSON.parse(text) : null; } catch { unreadable = true; } // e.g. a proxy's plain-text error page
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event("cos:signed-out"));
     throw new ApiError(res.status, messageFrom(body, res.status));
   }
+  if (unreadable) throw new ApiError(res.status, "The server sent an answer the page couldn't read. Please try again.");
   return body as T;
 }
 

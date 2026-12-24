@@ -57,7 +57,7 @@ def read_tables(filename: str, data: bytes) -> list[dict]:
             raise ImportError_("This Excel file couldn't be opened. Save it again as .xlsx and retry.") from e
         raw = [(ws.title, [[_cell(c) for c in r] for r in ws.iter_rows(values_only=True, max_row=MAX_ROWS + 20)]) for ws in wb.worksheets]
     elif name.endswith((".csv", ".txt")):
-        text = None
+        text = data.decode("latin-1")  # never fails; used only if the two below don't fit
         for enc in ("utf-8-sig", "cp1252"):
             try:
                 text = data.decode(enc)
@@ -409,6 +409,34 @@ def check(kind: str, recs: list[dict], rule_recs: list[dict], today: date) -> li
     return out
 
 
+def _clean_ai(res, kind: str) -> tuple[str, list[dict], list[str]]:
+    """Checks the AI's answer has the right shape; anything odd is dropped instead of crashing the upload."""
+    if not isinstance(res, dict):
+        raise ai.AIError("The AI's answer wasn't in the expected form, so the built-in reader was used.")
+    k = res.get("kind") if res.get("kind") in ("holidays", "leave") else None
+    final_kind = kind if kind != "auto" else (k or "holidays")
+    raw = res.get("holidays" if final_kind == "holidays" else "leaves")
+    text = lambda v: None if v is None else (v if isinstance(v, str) else str(v))[:300]
+    recs = []
+    for r in raw if isinstance(raw, list) else []:
+        if not isinstance(r, dict) or not isinstance(r.get("sheet"), str):
+            continue
+        try:
+            row = int(r.get("row"))
+        except (TypeError, ValueError):
+            continue
+        if final_kind == "holidays":
+            recs.append({"sheet": r["sheet"], "row": row, "date": text(r.get("date")), "name": text(r.get("name")) or "",
+                         "optional": r.get("optional") is True})
+        else:
+            recs.append({"sheet": r["sheet"], "row": row, "employee": text(r.get("employee")), "start_date": text(r.get("start_date")),
+                         "end_date": text(r.get("end_date")), "type": r.get("type") if isinstance(r.get("type"), str) else None,
+                         "half_day": r.get("half_day") is True, "reason": text(r.get("reason"))})
+    notes = res.get("notes")
+    notes = [str(n)[:200] for n in notes[:5]] if isinstance(notes, list) else []
+    return final_kind, recs, notes
+
+
 def analyse(filename: str, data: bytes, kind: str) -> dict:
     """Read the file, run both readers, check everything. Nothing is saved yet."""
     from .routers.tasks import today as _today
@@ -420,17 +448,15 @@ def analyse(filename: str, data: bytes, kind: str) -> dict:
     recs, final_kind = rule_recs, (kind if kind != "auto" else rule_kind)
     if get_settings().ai_configured:
         try:
-            res = ai_read(tables, kind, default_year)
-            final_kind = kind if kind != "auto" else res.get("kind", rule_kind)
+            final_kind, recs, notes = _clean_ai(ai_read(tables, kind, default_year), kind)
             # keep the rule reader's view only to cross-check the AI's dates
             _, rule_recs = rule_read(tables, final_kind, default_year)
-            recs = res.get("holidays" if final_kind == "holidays" else "leaves") or []
-            notes = [str(n)[:200] for n in (res.get("notes") or [])[:5]]
             used_ai = True
             valid_rows = {(t["sheet"], r["row"]) for t in tables for r in t["rows"]}
-            recs = [r for r in recs if (r.get("sheet"), r.get("row")) in valid_rows]
+            recs = [r for r in recs if (r["sheet"], r["row"]) in valid_rows]
         except ai.AIError as e:
             ai_error = str(e)
+            recs, final_kind, notes = rule_recs, (kind if kind != "auto" else rule_kind), []
     if not used_ai and kind == "auto":
         final_kind = rule_kind
         _, recs = rule_read(tables, final_kind, default_year)
