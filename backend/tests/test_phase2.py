@@ -188,7 +188,10 @@ def test_ai_failure_keeps_emails_for_later(client, divya, fakes):
     m.status = 403
     connect(client)
     s = client.get("/api/gmail/status").json()
-    assert "API key" in s["last_error"] and s["waiting"] == 2
+    # The newsletter may be skipped by rules before the AI is asked (it depends on which email is older),
+    # but the work email must wait for the AI, and the AI key problem must be shown.
+    assert "API key" in s["last_error"] and s["waiting"] >= 1
+    assert "Q3 report" in [e["subject"] for e in client.get("/api/emails?view=waiting").json()["items"]]
     assert client.get("/api/tasks").json()["items"] == []
     m.status = 200
     eid = client.get("/api/emails?view=waiting").json()["items"][0]["id"]

@@ -23,6 +23,9 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
+
+> **Connecting real accounts?** Follow [SETUP_KEYS.md](SETUP_KEYS.md): where to get every key, and the exact lines for `backend/.env` (never paste keys in chat or code).
+
 ## What you need
 
 - **Python 3.11 or newer** — https://www.python.org/downloads/ (tick "Add python.exe to PATH")
