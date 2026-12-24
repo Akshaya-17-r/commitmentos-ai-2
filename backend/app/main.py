@@ -56,7 +56,12 @@ def create_app() -> FastAPI:
                 f.write(f"--- {ref} {request.method} {request.url.path}\n{''.join(traceback.format_exception(exc))}\n")
         except OSError:
             pass
-        return JSONResponse({"detail": f"Something went wrong on the server (error {ref}). The details are in backend/logs/errors.log."}, status_code=500)
+        where = ""
+        tb = traceback.extract_tb(exc.__traceback__)
+        if tb:  # name the code line, never values: e.g. "ZoneInfoNotFoundError at tasks.py:41"
+            where = f" {type(exc).__name__} at {Path(tb[-1].filename).name}:{tb[-1].lineno}."
+        return JSONResponse({"detail": f"Something went wrong on the server (error {ref}).{where} The details are in backend/logs/errors.log."},
+                            status_code=500)
 
     @app.middleware("http")
     async def security_headers(request, call_next):  # Phase 17

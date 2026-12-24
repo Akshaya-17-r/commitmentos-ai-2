@@ -72,3 +72,11 @@ def test_unexpected_error_answers_json(tmp_path):
     r = TestClient(app, raise_server_exceptions=False).get("/api/test-boom")
     assert r.status_code == 500
     assert "Something went wrong on the server" in r.json()["detail"]
+
+
+def test_timezone_works_without_system_tz_database():
+    """Windows has no /usr/share/zoneinfo; the tzdata package must supply Asia/Kolkata."""
+    import subprocess, sys
+    r = subprocess.run([sys.executable, "-c", "from zoneinfo import ZoneInfo; ZoneInfo('Asia/Kolkata'); print('ok')"],
+                       env={"PYTHONTZPATH": "/nonexistent"}, capture_output=True, text=True)
+    assert r.stdout.strip() == "ok", "Install tzdata (it is in requirements.txt): " + r.stderr[-200:]
