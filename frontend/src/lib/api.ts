@@ -3,13 +3,32 @@ export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
 
+// Plain names for the fields the server checks, so a check reads "Full name: …" not "name: …".
+const FIELD: Record<string, string> = {
+  name: "Full name", employee_id: "Employee ID", email: "Email", phone: "Phone", password: "Password",
+  new_password: "New password", current_password: "Current password", department: "Department", designation: "Designation",
+  title: "Title", due_date: "Due date", start_date: "Start date", end_date: "End date", estimate_hours: "Estimated hours",
+  identifier: "Employee ID, email or phone", reason: "Reason", url: "Link", notes: "Notes",
+};
+
+type Issue = { loc?: unknown[]; msg?: string; type?: string; ctx?: Record<string, unknown> };
+function plain(i: Issue): string {
+  const key = Array.isArray(i.loc) ? String(i.loc[i.loc.length - 1]) : "";
+  const label = FIELD[key] || key.replace(/_/g, " ");
+  const n = i.ctx?.min_length ?? i.ctx?.max_length;
+  const msg =
+    i.type === "missing" ? "please fill this in" :
+    i.type === "string_too_short" ? (n === 1 ? "please fill this in" : `enter at least ${n} characters`) :
+    i.type === "string_too_long" ? `use at most ${n} characters` :
+    i.type === "value_error" && /email/i.test(String(i.msg)) ? "that isn't a valid email address" :
+    String(i.msg || "").replace(/^Value error, /, "");
+  return label ? `${label}: ${msg}` : msg;
+}
+
 function messageFrom(body: unknown, status: number): string {
   const d = (body as { detail?: unknown })?.detail;
   if (typeof d === "string") return d;
-  if (Array.isArray(d) && d[0]?.msg) {
-    const field = Array.isArray(d[0].loc) ? d[0].loc[d[0].loc.length - 1] : "";
-    return `${field ? field.replace(/_/g, " ") + ": " : ""}${String(d[0].msg).replace(/^Value error, /, "")}`;
-  }
+  if (Array.isArray(d) && d.length) return (d as Issue[]).slice(0, 3).map(plain).join(" · ");
   if (status === 0) return "Can't reach the server. Is the backend running?";
   return "Something went wrong. Please try again.";
 }
