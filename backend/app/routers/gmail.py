@@ -1,12 +1,15 @@
 """Connect Gmail, check it for new mail, and list the analysed emails."""
 from __future__ import annotations
 
+
+import logging
 import secrets
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse
 
@@ -16,6 +19,7 @@ from ..db import get_db
 from ..deps import csrf_guard, current_user, ready_user
 from ..models import iso
 
+log = logging.getLogger("commitmentos")
 router = APIRouter(prefix="/api", tags=["gmail"], dependencies=[Depends(csrf_guard)])
 
 
@@ -89,13 +93,23 @@ def gmail_callback(request: Request, state: str = "", code: str = "", error: str
         address = google.profile_email(tokens["access_token"]).lower()
     except google.GoogleError as e:
         return _back(gmail_error=str(e))
+    except httpx.HTTPError as e:  # no internet, a firewall or a proxy between this computer and Google
+        log.warning("Gmail connect: couldn't reach Google: %s", type(e).__name__)
+        return _back(gmail_error="Couldn't reach Google from this computer. Check the internet connection (or VPN/firewall) and try again.")
+    except (KeyError, ValueError) as e:
+        log.warning("Gmail connect: unexpected answer from Google: %s", type(e).__name__)
+        return _back(gmail_error="Google sent an answer CommitmentOS couldn't read. Please press Connect Gmail again.")
+    try:
+        saved_token = google.encrypt(refresh)
+    except google.GoogleError as e:
+        return _back(gmail_error=str(e))
     now = datetime.now(timezone.utc)
     old = db.gmail_accounts.find_one({"user_id": user["_id"]})
     if old and old["email"] != address:  # a different Google account: start fresh
         db.emails.delete_many({"user_id": user["_id"]})
         db.calendar_events.delete_many({"user_id": user["_id"]})
     db.gmail_accounts.update_one({"user_id": user["_id"]}, {"$set": {
-        "email": address, "refresh_token": google.encrypt(refresh), "connected_at": now, "last_error": None,
+        "email": address, "refresh_token": saved_token, "connected_at": now, "last_error": None,
         "scopes": granted, "cal_error": None,
         **({"last_sync_at": None} if not old or old["email"] != address else {}),
     }, "$setOnInsert": {"_id": uuid.uuid4().hex}}, upsert=True)

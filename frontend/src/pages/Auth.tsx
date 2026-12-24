@@ -9,12 +9,30 @@ import type { User } from "@/lib/types";
 import { Button, Card, ErrorText, Field, Input } from "@/components/ui";
 
 function useServerProblem() {
+  // The website often opens a few seconds before the API has started (start.bat opens both at once),
+  // so keep checking every 3 seconds and clear the message by itself once the server answers.
   const [problem, setProblem] = useState("");
+  const { refresh } = useAuth();
   useEffect(() => {
-    get<{ ok: boolean; database: string }>("/health")
-      .then((h) => setProblem(h.ok ? "" : `The database is ${h.database}.`))
-      .catch(() => setProblem("Can't reach the CommitmentOS server. Start it with start.bat, then reload this page."));
-  }, []);
+    let stop = false, timer: ReturnType<typeof setTimeout> | undefined, wasDown = false;
+    const check = () => {
+      get<{ ok: boolean; database: string }>("/health")
+        .then((h) => {
+          if (stop) return;
+          setProblem(h.ok ? "" : `The database is ${h.database}. Start MongoDB, then wait a moment.`);
+          if (!h.ok) timer = setTimeout(check, 3000);
+          else if (wasDown) refresh(); // server just came up: find out whether this is the first run
+        })
+        .catch(() => {
+          if (stop) return;
+          wasDown = true;
+          setProblem("Can't reach the CommitmentOS server yet. If start.bat is running, wait a few seconds; this page will update by itself.");
+          timer = setTimeout(check, 3000);
+        });
+    };
+    check();
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [refresh]);
   return problem;
 }
 

@@ -151,10 +151,15 @@ def twofa_verify(body: TwoFactorIn, request: Request, response: Response) -> dic
         db.twofa_challenges.delete_one({"_id": ch["_id"]})
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many wrong codes. Sign in again.")
     tf = user.get("twofa") or {}
-    from ..google import decrypt
+    from ..google import GoogleError, decrypt
     ok, method = False, "authenticator code"
     if body.code:
-        step = totp_check(decrypt(tf["secret"]), body.code, tf.get("last_step"))
+        try:
+            secret = decrypt(tf["secret"])
+        except GoogleError as e:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Your authenticator can't be checked because TOKEN_ENCRYPTION_KEY in backend/.env "
+                                "was changed. Put the old key back, or use a recovery code.") from e
+        step = totp_check(secret, body.code, tf.get("last_step"))
         if step is not None:
             db.users.update_one({"_id": user["_id"]}, {"$set": {"twofa.last_step": step}})
             ok = True

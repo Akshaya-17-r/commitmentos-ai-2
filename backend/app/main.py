@@ -41,6 +41,28 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     s = get_settings()
     app = FastAPI(title=f"{s.app_name} API", version="3.19.0", lifespan=lifespan)
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(request, exc):  # a bug: answer in JSON the page can show, and keep the details on this computer
+        import traceback, uuid
+        from pathlib import Path
+        from fastapi.responses import JSONResponse
+        ref = uuid.uuid4().hex[:8]
+        log.error("Unexpected error %s on %s %s", ref, request.method, request.url.path, exc_info=exc)
+        try:  # the traceback names code lines only, never request data or keys
+            d = Path(__file__).resolve().parent.parent / "logs"
+            d.mkdir(exist_ok=True)
+            with open(d / "errors.log", "a", encoding="utf-8") as f:
+                f.write(f"--- {ref} {request.method} {request.url.path}\n{''.join(traceback.format_exception(exc))}\n")
+        except OSError:
+            pass
+        where = ""
+        tb = traceback.extract_tb(exc.__traceback__)
+        if tb:  # name the code line, never values: e.g. "ZoneInfoNotFoundError at tasks.py:41"
+            where = f" {type(exc).__name__} at {Path(tb[-1].filename).name}:{tb[-1].lineno}."
+        return JSONResponse({"detail": f"Something went wrong on the server (error {ref}).{where} The details are in backend/logs/errors.log."},
+                            status_code=500)
+
     @app.middleware("http")
     async def security_headers(request, call_next):  # Phase 17
         resp = await call_next(request)
