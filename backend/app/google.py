@@ -40,7 +40,11 @@ def _client() -> httpx.Client:
 
 
 def _fernet() -> Fernet:
-    return Fernet(get_settings().token_encryption_key.encode())
+    try:
+        return Fernet(get_settings().token_encryption_key.encode())
+    except (ValueError, TypeError) as e:
+        raise GoogleError("TOKEN_ENCRYPTION_KEY in backend/.env is missing or not a valid key, so connections can't be saved. "
+                          "Run setup.bat again (it creates the key without touching your other settings), then restart.") from e
 
 
 def encrypt(token: str) -> str:

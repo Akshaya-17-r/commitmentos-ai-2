@@ -99,13 +99,17 @@ def gmail_callback(request: Request, state: str = "", code: str = "", error: str
     except (KeyError, ValueError) as e:
         log.warning("Gmail connect: unexpected answer from Google: %s", type(e).__name__)
         return _back(gmail_error="Google sent an answer CommitmentOS couldn't read. Please press Connect Gmail again.")
+    try:
+        saved_token = google.encrypt(refresh)
+    except google.GoogleError as e:
+        return _back(gmail_error=str(e))
     now = datetime.now(timezone.utc)
     old = db.gmail_accounts.find_one({"user_id": user["_id"]})
     if old and old["email"] != address:  # a different Google account: start fresh
         db.emails.delete_many({"user_id": user["_id"]})
         db.calendar_events.delete_many({"user_id": user["_id"]})
     db.gmail_accounts.update_one({"user_id": user["_id"]}, {"$set": {
-        "email": address, "refresh_token": google.encrypt(refresh), "connected_at": now, "last_error": None,
+        "email": address, "refresh_token": saved_token, "connected_at": now, "last_error": None,
         "scopes": granted, "cal_error": None,
         **({"last_sync_at": None} if not old or old["email"] != address else {}),
     }, "$setOnInsert": {"_id": uuid.uuid4().hex}}, upsert=True)
