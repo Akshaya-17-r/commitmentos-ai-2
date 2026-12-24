@@ -150,7 +150,10 @@ def list_emails(view: str = Query(default="work", pattern="^(work|all|waiting)$"
         "received_at": iso(e["received_at"]), "snippet": e.get("snippet"), "status": e["status"],
         "is_work": e.get("is_work"), "category": e.get("category"), "summary": e.get("summary"),
         "ai_error": e.get("ai_error"), "tasks": tasks.get(e["_id"], []),
-        "gmail_url": f"https://mail.google.com/mail/u/0/#all/{e['gmail_id']}",
+        "source": e.get("source", "gmail"),
+        # Gmail mail opens in Gmail; Outlook mail opens in Outlook (Outlook mail has no gmail_id).
+        "gmail_url": f"https://mail.google.com/mail/u/0/#all/{e['gmail_id']}" if e.get("gmail_id") else None,
+        "open_url": f"https://mail.google.com/mail/u/0/#all/{e['gmail_id']}" if e.get("gmail_id") else e.get("web_link"),
     } for e in emails]}
 
 

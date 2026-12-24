@@ -102,7 +102,7 @@ def test_follow_ups_run_once_each(client, org):
     db.tasks.update_one({"_id": late["id"]}, {"$set": {"due_date": D(-2), "last_update_at": datetime.now(timezone.utc) - timedelta(days=4)}})
     r = followups.run_once()
     assert r["due_soon"] == 1 and r["overdue"] == 1 and r["quiet"] == 1
-    assert followups.run_once() == {"due_soon": 0, "due_today": 0, "overdue": 0, "quiet": 0, "leave_waiting": 0}
+    assert followups.run_once() == {"due_soon": 0, "due_today": 0, "overdue": 0, "quiet": 0, "leave_waiting": 0, "milestones": 0}
     titles = [n["title"] for n in db.notifications.find({"user_id": ids["tl"]})]
     assert any("2 days overdue" in t for t in titles)
     as_(client, "T001", "Arjun1234")

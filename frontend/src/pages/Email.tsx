@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { get, post } from "@/lib/api";
 import type { EmailItem, GmailStatus } from "@/lib/types";
 import { cn, dayLabel, fmtDateTime } from "@/lib/utils";
+import { DraftReplyButton } from "@/components/Extras";
 import { Badge, Button, Card, CardBody, CardHeader, Empty, ErrorText, PageHeader, Spinner } from "@/components/ui";
 
 const CATEGORY: Record<string, string> = {
@@ -146,7 +147,8 @@ function EmailRow({ e }: { e: EmailItem }) {
           </div>
           <div className="text-xs text-muted">{e.from_name} · {fmtDateTime(e.received_at)}</div>
         </div>
-        <a href={e.gmail_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">Open in Gmail<ExternalLink className="size-3" /></a>
+        <DraftReplyButton emailId={e.id} subject={e.subject} />
+        {e.open_url && <a href={e.open_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-primary hover:underline">{e.source === "outlook" ? "Open in Outlook" : "Open in Gmail"}<ExternalLink className="size-3" /></a>}
       </div>
       {e.summary && <p className="mt-2 flex gap-2 text-sm"><Sparkles className="mt-0.5 size-4 shrink-0 text-primary" />{e.summary}</p>}
       {e.ai_error && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-danger"><AlertTriangle className="size-4" />{e.ai_error}

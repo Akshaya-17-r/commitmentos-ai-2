@@ -30,15 +30,15 @@ export const Card = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) 
   <div className={cn("rounded-[var(--radius-card)] border bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.04)]", className)} {...p} />
 );
 export const CardHeader = ({ title, description, action, icon: Icon }: { title: React.ReactNode; description?: React.ReactNode; action?: React.ReactNode; icon?: LucideIcon }) => (
-  <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
-    <div className="flex min-w-0 items-start gap-3">
+  <div className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-4 sm:px-5">
+    <div className="flex min-w-[min(12rem,100%)] flex-1 items-start gap-3">
       {Icon && <div className="mt-0.5 rounded-md bg-primary-soft p-1.5 text-primary"><Icon className="size-4" /></div>}
       <div className="min-w-0"><h3 className="font-semibold leading-tight">{title}</h3>{description && <p className="mt-0.5 text-sm text-muted">{description}</p>}</div>
     </div>
     {action}
   </div>
 );
-export const CardBody = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("p-5", className)} {...p} />;
+export const CardBody = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) => <div className={cn("p-4 sm:p-5", className)} {...p} />;
 
 /* Badge */
 const tones = {

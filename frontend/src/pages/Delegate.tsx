@@ -85,13 +85,19 @@ export default function DelegatePage() {
 }
 
 function AssignForm({ people, onDone }: { people: TeamPerson[]; onDone: () => void }) {
-  const empty = { assignee_id: "", title: "", details: "", due_date: "", due_time: "", priority: "medium" as Priority };
+  const empty = { assignee_id: "", title: "", details: "", due_date: "", due_time: "", priority: "medium" as Priority, skill: "", estimate_hours: "" };
   const [f, setF] = useState(empty);
   const [error, setError] = useState("");
+  const fit = useMutation({
+    mutationFn: () => post<{ items: { id: string; name: string; score: number; why: string; away_on_due: boolean; fits: boolean }[] }>("/planning/recommend",
+      { skill: f.skill.trim() || null, due_date: f.due_date || null, estimate_hours: f.estimate_hours ? +f.estimate_hours : null }),
+    onError: (e) => setError((e as Error).message),
+  });
   const chosen = people.find((p) => p.id === f.assignee_id);
   const send = useMutation({
     mutationFn: async (force: boolean) => post<{ task?: DelegatedTask; needs_confirm?: boolean; message?: string }>("/delegation",
-      { ...f, title: f.title.trim(), details: f.details.trim(), due_date: f.due_date || null, due_time: f.due_date && f.due_time ? f.due_time : null, force }),
+      { ...f, title: f.title.trim(), details: f.details.trim(), due_date: f.due_date || null, due_time: f.due_date && f.due_time ? f.due_time : null, force,
+        skill: f.skill.trim() || null, estimate_hours: f.estimate_hours ? +f.estimate_hours : null }),
     onSuccess: (r) => {
       if (r.needs_confirm) { if (confirm(r.message)) send.mutate(true); return; }
       toast.success(`Assigned to ${r.task?.assignee_name}. They've been notified.`); setF({ ...empty, assignee_id: f.assignee_id }); onDone();
@@ -118,7 +124,21 @@ function AssignForm({ people, onDone }: { people: TeamPerson[]; onDone: () => vo
             <Field label="Due date"><Input type="date" value={f.due_date} onChange={set("due_date")} /></Field>
             <Field label="Time"><Input type="time" value={f.due_time} onChange={set("due_time")} disabled={!f.due_date} /></Field>
           </div>
-          <Field label="Priority"><Select value={f.priority} onChange={set("priority")}><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></Select></Field>
+          <div className="grid grid-cols-3 gap-3">
+            <Field label="Priority"><Select value={f.priority} onChange={set("priority")}><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></Select></Field>
+            <Field label="Hours"><Input type="number" min={0.25} step={0.5} value={f.estimate_hours} onChange={set("estimate_hours")} placeholder="2" /></Field>
+            <Field label="Skill"><Input value={f.skill} onChange={set("skill")} maxLength={40} placeholder="python" /></Field>
+          </div>
+          <div className="rounded-lg border border-dashed p-3">
+            <Button type="button" size="sm" variant="soft" onClick={() => fit.mutate()} loading={fit.isPending}>Who fits best?</Button>
+            <span className="ml-2 text-xs text-muted">By skill, free time and spare capacity until the due date.</span>
+            {fit.data && (
+              <ul className="mt-2 space-y-1">{fit.data.items.slice(0, 3).map((x) => (
+                <li key={x.id}><button type="button" onClick={() => setF({ ...f, assignee_id: x.id })} className={`w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-surface-2 ${f.assignee_id === x.id ? "bg-primary-soft" : ""}`}>
+                  <span className="font-medium">{x.name}</span> <span className="tabular-nums text-muted">· {x.score.toFixed(2)}</span>{x.away_on_due ? " · away on due date" : ""}
+                  <div className="text-muted">{x.why}</div></button></li>))}</ul>
+            )}
+          </div>
           <ErrorText>{error}</ErrorText>
           <Button type="submit" className="w-full" loading={send.isPending}>Assign</Button>
         </form>

@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 
+from .. import planning as _planning
 from ..config import get_settings
 from ..db import get_db
 from ..deps import csrf_guard, ready_user
@@ -33,6 +34,8 @@ class TaskIn(BaseModel):
     priority: Priority = "medium"
     due_date: date | None = None
     due_time: str | None = None
+    estimate_hours: float | None = Field(default=None, gt=0, le=200)
+    skill: str | None = Field(default=None, max_length=40)
 
     @field_validator("due_time")
     @classmethod
@@ -54,6 +57,8 @@ class TaskPatch(BaseModel):
     status: Literal["open", "in_progress", "blocked", "done"] | None = None
     note: str | None = Field(default=None, max_length=300)
     clear_due: bool = False
+    estimate_hours: float | None = Field(default=None, gt=0, le=200)
+    skill: str | None = Field(default=None, max_length=40)
 
     @field_validator("due_time")
     @classmethod
@@ -77,10 +82,13 @@ def public_task(t: dict) -> dict:
         "assigned_by": t.get("assigned_by"), "assigned_by_name": t.get("assigned_by_name"),
         "updates": [{"at": iso(u["at"]), "by": u.get("by_name"), "status": u.get("status"), "text": u.get("text")} for u in (t.get("updates") or [])[-10:]],
         "created_at": iso(t.get("created_at")), "completed_at": iso(t.get("completed_at")),
-        "automation": t.get("automation"),
+        "automation": t.get("automation"), "project_id": t.get("project_id"), "project_name": t.get("project_name"),
         "jira_key": t.get("jira_key"), "jira_url": t.get("jira_url"), "jira_status": t.get("jira_status"), "jira_sprint": t.get("jira_sprint"),
         "in_google_calendar": bool(t.get("google_event_id")), "calendar_link": t.get("calendar_link"),
         "calendar_conflicts": t.get("calendar_conflicts") or [],
+        "estimate_hours": t.get("estimate_hours"), "effort_hours": round(_planning.task_hours(t), 2), "skill": t.get("skill"), "logged_hours": t.get("logged_hours") or 0,
+        "handed_over_from": t.get("handed_over_from_name"), "github_pr": t.get("github_pr"),
+        "chat": {"source": t["chat_source"], "from": t.get("chat_from"), "where": t.get("chat_where"), "link": t.get("chat_link")} if t.get("chat_source") else None,
     }
 
 
@@ -123,14 +131,29 @@ def update_task(task_id: str, body: TaskPatch, user: dict = Depends(ready_user))
     t = db.tasks.find_one({"_id": task_id, "user_id": user["_id"]})
     if not t:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found.")
+    planning_only = body.model_fields_set <= {"estimate_hours", "skill"} and bool(body.model_fields_set)
+    if planning_only:  # anyone may size their own work, whatever it came from (paper Eq. 1: h^ and k)
+        upd = {"updated_at": datetime.now(timezone.utc)}
+        if "estimate_hours" in body.model_fields_set:
+            upd["estimate_hours"] = body.estimate_hours
+        if "skill" in body.model_fields_set:
+            upd["skill"] = (body.skill or "").strip().lower() or None
+        db.tasks.update_one({"_id": task_id}, {"$set": upd})
+        return {"task": public_task(db.tasks.find_one({"_id": task_id}))}
     if t.get("source") == "jira":
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"This comes from Jira ({t.get('jira_key')}). Change it in Jira; it updates here within 15 minutes.")
+    if t.get("project_id") and (body.title or body.details is not None or body.kind or body.priority or body.due_date or body.clear_due or "due_time" in body.model_fields_set):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"This task belongs to the project {t.get('project_name')}. Change it on the project board.")
     delegated = bool(t.get("assigned_by")) and t["assigned_by"] != user["_id"]
     if delegated and (body.title or body.details is not None or body.kind or body.priority or body.due_date or body.clear_due or "due_time" in body.model_fields_set):
         raise HTTPException(status.HTTP_403_FORBIDDEN, f"{t.get('assigned_by_name') or 'Whoever assigned this'} set this task. Ask them to change it, or add an update.")
     if body.status == "blocked" and len((body.note or "").strip()) < 2:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Say what is blocking it.")
     upd: dict = {"updated_at": datetime.now(timezone.utc)}
+    if "estimate_hours" in body.model_fields_set:
+        upd["estimate_hours"] = body.estimate_hours
+    if "skill" in body.model_fields_set:
+        upd["skill"] = (body.skill or "").strip().lower() or None
     for k in ("title", "details", "kind", "priority"):
         v = getattr(body, k)
         if v is not None:
@@ -146,6 +169,8 @@ def update_task(task_id: str, body: TaskPatch, user: dict = Depends(ready_user))
     if body.status:
         upd["status"] = body.status
         upd["completed_at"] = datetime.now(timezone.utc) if body.status == "done" else None
+        if t.get("project_id"):
+            upd["board_column"] = {"done": "done", "open": "todo"}.get(body.status, "in_progress")
     push: dict = {}
     if t.get("assigned_by") and ((body.status and body.status != t["status"]) or (body.note or "").strip()):
         upd["last_update_at"] = datetime.now(timezone.utc)
@@ -178,6 +203,8 @@ def delete_task(task_id: str, user: dict = Depends(ready_user)) -> dict:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This task was assigned to you, so only the person who assigned it can remove it.")
     if t.get("source") == "jira":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This comes from Jira. Close or reassign it in Jira.")
+    if t.get("project_id"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"This task belongs to the project {t.get('project_name')}. Remove it on the project board.")
     if t.get("google_event_id"):
         from .. import calsync
         calsync.remove_task_event(user["_id"], t)

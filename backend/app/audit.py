@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from fastapi import Request
 
 from .db import get_db
+from .sessions import client_ip
 
 LABELS = {
     "setup": "Created the first HR account",
@@ -35,6 +36,26 @@ LABELS = {
     "jira_synced": "Synced Jira",
     "jira_match": "Matched a Jira person",
     "automation_task": "Task added by an automation",
+    "project_created": "Created a project",
+    "skills_updated": "Set skills",
+    "task_handed_over": "Handed over a task",
+    "teams_connected": "Connected Microsoft Teams",
+    "timesheet_submitted": "Submitted a timesheet",
+    "login_throttled": "Too many wrong sign-ins from one network",
+    "twofa_enabled": "Turned on two-step sign-in",
+    "twofa_disabled": "Turned off two-step sign-in",
+    "twofa_codes_renewed": "Made new recovery codes",
+    "twofa_reset": "Reset two-step sign-in",
+    "session_ended": "Ended a session",
+    "signed_out_elsewhere": "Signed out other sessions",
+    "signed_out_everywhere": "Signed someone out everywhere",
+    "data_exported": "Downloaded their data",
+    "person_data_erased": "Removed a former employee's personal data",
+    "reply_drafted": "Drafted an email reply (not sent)",
+    "timesheet_approved": "Approved a timesheet",
+    "timesheet_rejected": "Sent a timesheet back",
+    "timesheet_reopened": "Reopened a timesheet",
+    "teams_disconnected": "Disconnected Microsoft Teams",
 }
 
 
@@ -47,7 +68,7 @@ def record(action: str, request: Request | None, actor: dict | None = None, targ
         "target_id": target["_id"] if target else None,
         "target_name": target["name"] if target else None,
         "detail": detail,
-        "ip": request.client.host if request and request.client else None,
+        "ip": client_ip(request) if request and request.client else None,
     })
 
 

@@ -79,7 +79,7 @@ def sync_calendar(user_id: str, token: str | None = None) -> dict:
             "link": ev.get("htmlLink"), "meet": ev.get("hangoutLink"),
             "busy": ev.get("transparency") != "transparent", "created_by_app": own,
         })
-    db.calendar_events.delete_many({"user_id": user_id})
+    db.calendar_events.delete_many({"user_id": user_id, "source": {"$ne": "outlook"}})  # Outlook events have their own sync
     if docs:
         db.calendar_events.insert_many(docs)
     db.gmail_accounts.update_one({"_id": acct["_id"]}, {"$set": {"cal_synced_at": now, "cal_error": None}})

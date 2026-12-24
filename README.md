@@ -12,9 +12,14 @@ A clean rebuild of CommitmentOS that runs on your own computer (localhost, no Do
 | 6 | Meeting scheduler: free slots from everyone's Google Calendar (free/busy only), organizer approves before invites | Done |
 | 7 | Jira sync: issues into My tasks and the calendar, sprint workload on dashboards | Done |
 | 8 | AI assistant chat over your own data; asks before changing anything | Done |
-| 9 | AI engine: Gemini or local Ollama, LangGraph pipeline, n8n events and task intake | **Done** |
-| 10 | Projects: members, Kanban, milestones and timeline, Jira link, health and AI report | Next |
-| 11 | Slack and Microsoft Teams: notifications, digests, messages into tasks, assistant in Slack | Planned |
+| 9 | AI engine: Gemini or local Ollama, LangGraph pipeline, n8n events and task intake | Done |
+| 10 | Projects: members, Kanban, milestones and timeline, Jira link, health and AI report | Done |
+| 11 | Planning from the research paper: capacity and load, who-should-take-it score, my plan, leave handover, miss rate | Done |
+| 12 | Slack and Microsoft Teams: notifications with buttons, daily digest, chat messages into tasks, assistant in Slack | Done |
+| 13 | Go live: one-click check of every real connection (`check.bat`, Integrations page) | Done |
+| 14 | Timesheets: weekly hours, submit and approve, planned vs actual effort | Done |
+| 15 | Reports: weekly trends, people, sprints, Excel and PDF export | Done |
+| 16 | More integrations: Outlook mail and calendar, Zoom links, Google Drive, Notion | **Done** |
 
 The earlier version lives in the separate `commitmentos-ai-` repository; this repository is the new version, built from scratch.
 
@@ -192,7 +197,7 @@ The **Assistant** page answers plain questions like "what's due this week?", "wh
 3. If Ollama isn't running and a Gemini key is set, CommitmentOS uses Gemini instead (`AI_FALLBACK_TO_GEMINI=true`); set it to `false` to never send anything to Google.
 HR's **Integrations** page shows which AI is used, whether Ollama is running and whether the model is installed.
 
-**LangGraph pipeline.** Email (and, in Phase 11, Slack and Teams messages) goes through a small LangGraph graph: *triage* skips mailing lists, bulk mail and automated senders without calling the AI → *extract* (one AI call) → *validate* (every date, time and field checked) → *dedupe* (drops tasks you already have open).
+**LangGraph pipeline.** Email (and Slack and Teams messages) goes through a small LangGraph graph: *triage* skips mailing lists, bulk mail and automated senders without calling the AI → *extract* (one AI call) → *validate* (every date, time and field checked) → *dedupe* (drops tasks you already have open).
 
 **n8n.** Every notification (task assigned, reminders, leave decisions, meetings…) is also sent as an event to n8n, and n8n can create tasks.
 1. Run n8n without Docker: `npx n8n` (Node.js 20+). It opens at http://localhost:5678. To check event signatures in a Code node, start it with `set NODE_FUNCTION_ALLOW_BUILTIN=crypto` first (PowerShell: `$env:NODE_FUNCTION_ALLOW_BUILTIN="crypto"`).
@@ -203,6 +208,139 @@ HR's **Integrations** page shows which AI is used, whether Ollama is running and
 Each event is a JSON body `{id, event, at, data}` with headers `X-CommitmentOS-Event` and `X-CommitmentOS-Signature: sha256=<HMAC of the body with N8N_SECRET>`. Tasks are created with `POST /api/integrations/tasks` (header `X-CommitmentOS-Key`), body `{employee, title, details, due_date, due_time, priority, source_label}`; `employee` is an employee ID or work email.
 
 **Jira demo labels.** Jira issues with no assignee but a label like `owner-meera-iyer` now go to the employee named "Meera Iyer" (`JIRA_OWNER_LABEL_PREFIX`).
+
+## Projects (Phase 10)
+
+Team leads, managers and HR create projects from **Projects → New project**: name, dates, members and, if you like, a Jira project key. Members are told by a notification.
+
+- **Board.** Four columns: To do, In progress, Review, Done. Drag a card or use its column menu (works with a keyboard). Members can add tasks and move cards; they can delete tasks they added, and the owner and HR can delete any. A project task with a person shows in that person's **My tasks** and calendar; marking it done there moves the card to Done.
+- **Jira link.** With a Jira key (e.g. `COM`), that project's synced Jira issues appear on the board as read-only cards in the matching column, and count towards progress and health. Change them in Jira.
+- **Milestones and timeline.** Add milestones with dates and tie tasks to them. The timeline shows the project span, milestones, today, and every task with a due date by person. The owner is reminded the day before a milestone and when one is missed.
+- **Health.** Green, amber or red from: late milestones, end date passed, overdue tasks (Jira too), blocked tasks, tasks with no one, members with too much open work, milestones due this week.
+- **AI report.** **Write report** on *Health & report* writes this week's status (headline, done, next, risks, decisions needed) from the board, milestones and Jira, with Gemini or Ollama. The last 10 are kept.
+- Team leads and managers see projects owned by them or by people they manage; members see projects they're in; HR sees all. A **My projects** card is on the dashboard.
+
+## Planning (Phase 11, from the research paper)
+
+The **Planning** page puts the paper's planning core into the app. It is plain Python with no AI calls (`backend/app/planning.py`), so every number can be checked.
+
+| Paper | In the app |
+|---|---|
+| Eq. 1, unified commitment | Every task, from Gmail, Jira, a lead, a project, n8n or typed in, has an owner, requester, source, due date, effort in hours (ĥ) and skill (k). Effort: the task's own estimate, else Jira story points × `HOURS_PER_POINT`, else a default. The AI also guesses effort for tasks it finds in email. |
+| Eq. 2, capacity | Cap = H × working days − leave hours. H = working hours minus lunch (8 h by default). Weekends and HR's holidays are not working days. |
+| Eq. 3, load | Load = (open work + meeting hours) ÷ Cap. Meetings come from Google Calendar and meetings booked here, inside working hours only. Over 100% means more is promised than the time holds. |
+| Eq. 4, delegation score | S = w₁·skill + w₂·free of meetings/leave + w₃·spare capacity + w₄·on-time record. Weights from the paper's tuning by default (0.40, 0.10, 0.50, 0.00); `DELEGATION_WEIGHTS=default` uses (0.40, 0.25, 0.25, 0.10). |
+| Eq. 5, reliability | (on-time + 4) ÷ (finished + 5) over 90 days, so a newcomer starts at 0.8. |
+| Eq. 6 and the other measures | Share finished late and average days late (90 days), share of people overbooked this week, spread of load (coefficient of variation). |
+| Algorithm 1, leave handover | When leave is approved, work that can't be finished before it starts and is due no later than two days after the person returns is listed for the approver, with the best-scoring colleague (+0.5 h for the handover). Nothing moves until the approver presses **Hand over**. Jira items are reassigned in Jira. |
+| Sec. IV-E, planner | **My plan** places your open work into free time: earliest due date first, a task is placed only if all of it fits before its due date (so one impossible task can't push others out), then the rest is placed and marked late. At most `DAILY_FOCUS_CAP_HOURS` of task work a day, around meetings, lunch and leave. |
+
+- **Team load** (leads, managers, HR): hours only, never event titles. Click a person's skills to set them (0 = none, 1 = expert).
+- **Who should take it?** and **Who fits best?** on Delegate rank your team with the score and say why for each person.
+- The assistant can answer "plan my week", "how loaded is my team?" and "who should take the API task?".
+
+## Slack and Teams (Phase 12)
+
+Everything runs on localhost: Slack talks to the app over **Socket Mode** (an outgoing websocket), and Teams messages go through a **Teams Workflow**. No public URL, no Azure hosting.
+
+| | Slack | Microsoft Teams |
+|---|---|---|
+| Your notifications | DM from the CommitmentOS bot. Leave requests have **Approve / Decline**; assistant suggestions have **Do it / Cancel**. | Card from the Flow bot via your Teams Workflow, with an **Open CommitmentOS** link. |
+| Daily digest (weekdays) | Posted to `SLACK_DIGEST_CHANNEL` | Posted where your Workflow sends `kind = digest` |
+| Chat → tasks | Messages in `SLACK_READ_CHANNELS` that @mention someone become tasks for that person (same LangGraph pipeline as email) | Each person signs in with Microsoft on **My profile**; new messages others send them in Teams chats become tasks |
+| Ask the assistant | `/commitment what's due this week?` or DM the bot. Same tools and permissions as in the app. | Not available: a Teams bot needs a public endpoint. Use the app or Slack. |
+
+People are matched by **work email** (Slack profile email = CommitmentOS email). Each person can switch Slack or Teams off on **My profile**. Buttons run as the person who presses them, with the app's own rules (only someone's approver can approve their leave). The digest shows counts, names of people away, and project health, never task titles.
+
+### Set up Slack (about 5 minutes)
+1. Go to <https://api.slack.com/apps> → **Create New App** → **From a manifest** → pick your workspace → paste `slack/manifest.json` → **Create**.
+2. **Basic Information → App-Level Tokens → Generate**, scope `connections:write`. Put the `xapp-…` token in `SLACK_APP_TOKEN` in `backend\.env`.
+3. **Install App → Install to Workspace**. Put the `xoxb-…` Bot User OAuth Token in `SLACK_BOT_TOKEN`.
+4. Optional: channel IDs in `SLACK_DIGEST_CHANNEL` and `SLACK_READ_CHANNELS`, and `/invite @CommitmentOS` in those channels.
+5. Restart the backend. HR: **Integrations → Send me a test message**.
+
+### Set up Teams messages (Teams Workflow)
+1. In Teams: **Workflows → New flow → Create from blank** (or Power Automate), trigger **When a Teams webhook request is received** (who can trigger: anyone). Copy its URL into `TEAMS_WORKFLOW_URL`.
+2. Add **Condition**: `triggerBody()?['kind']` is equal to `dm`.
+   - **Yes:** **Post card in a chat or channel** → Post as *Flow bot*, Post in *Chat with Flow bot*, Recipient `triggerBody()?['recipient']`, Adaptive Card `triggerBody()?['attachments'][0]['content']`.
+   - **No:** **Post card in a chat or channel** → Post in *Channel* (pick your team and channel), same Adaptive Card.
+3. Save, restart the backend, and use **Send me a test message**. The app can only see that the Workflow accepted the post, so check Teams to confirm it arrived.
+
+### Set up reading Teams chats (Microsoft sign-in)
+1. <https://entra.microsoft.com> → **App registrations → New registration**. Redirect URI (Web): `http://localhost:5173/api/teams/callback`.
+2. **API permissions → Microsoft Graph → Delegated**: `Chat.Read`, `User.Read`, `offline_access`. `Chat.Read` may need an admin to grant consent in your company.
+3. **Certificates & secrets → New client secret**. Put the Application (client) ID and the secret's value in `MS_CLIENT_ID` and `MS_CLIENT_SECRET`.
+4. Restart. Each person: **My profile → Connect Teams**. The app reads new messages every `TEAMS_SYNC_MINUTES` (the first time, the last 2 days).
+
+## Timesheets (Phase 14)
+
+- **My week:** a grid of your tasks, projects and "Other" rows (meetings, support…) against Monday to Sunday. Hours are in quarter hours; you can't log future days, more than 24 h a day, or time older than two months. Weekends, holidays and your approved leave show as "off".
+- **Submit week** sends it to the person who approves your leave (Slack gets an **Approve** button). Days under your usual hours are flagged to the approver but don't block you. A submitted week is locked; **Withdraw** it to change it. A week sent back reopens with the reason; an approved week is locked unless your approver reopens it.
+- **Approvals** (leads, managers, HR): weeks waiting for you, who hasn't submitted last week, and **Send back** with a reason.
+- **Planned vs actual:** per project (sum of estimates vs hours logged), per person (task, project and other hours) and how real work compares to estimates on finished tasks.
+- Logged hours feed the planner: a task's remaining effort is its estimate minus hours logged, so My plan, load and who-should-take-it use real progress.
+
+## Reports (Phase 15)
+
+**Reports** shows weekly trends for the people you can see: yourself (employee), your team (team lead, manager) or everyone (HR). You can narrow it to one person.
+- Tasks created and finished, share finished late and average days late (the paper's Eq. 6), hours logged, approved leave days, and average load.
+- Load is recorded once a day for everyone from the day this phase is installed, so that line starts then. Everything else covers the whole history.
+- A people table, where work came from (email, Jira, Slack…), and Jira sprint progress.
+- **Excel**: Summary, Weekly (with charts), People, Sprints and Sources sheets. **PDF**: one page with the key numbers, two charts and the people table.
+
+## More integrations (Phase 16)
+
+| | What it does | Set up (keys go in `backend\.env` only) |
+|---|---|---|
+| **Outlook mail** | New inbox mail goes through the same AI pipeline as Gmail and becomes tasks | Same Microsoft app as Teams. Add **Mail.Read** under API permissions. `MS_FEATURES` must include `mail`. |
+| **Outlook calendar** | Busy time counts in load, planning and the meeting finder; events show on Calendar (titles stay private) | Add **Calendars.Read**. `MS_FEATURES` must include `calendar`. |
+| **Zoom** | Choose "Zoom" as the video call when booking a meeting; the link goes in the invite and is cancelled with the meeting | Zoom App Marketplace → **Develop → Build App → Server-to-Server OAuth**, scope `meeting:write:meeting:admin`, activate. Put Account ID, Client ID and Client Secret in `ZOOM_ACCOUNT_ID`, `ZOOM_CLIENT_ID`, `ZOOM_CLIENT_SECRET`. Optional `ZOOM_HOST` = host's Zoom email. |
+| **Google Drive** | **Save to Drive** on Reports makes a Google Sheet (or PDF) in your Drive | Google Cloud → enable the **Google Drive API**. People who connected Google before must reconnect once and tick Drive. The app can only see files it created (`drive.file`). |
+| **Notion** | **Send to Notion** on Reports and on a project's *Health & report* tab creates a new page | notion.so/profile/integrations → **New integration** → copy the secret into `NOTION_TOKEN`. Open the parent page → ••• → **Connections** → add it. Put the page link or ID in `NOTION_PARENT_PAGE_ID`. |
+
+`MS_FEATURES` (default `chat,mail,calendar`) decides what Microsoft sign-in asks for. People who connected before a feature was added see a note on **My profile** asking them to reconnect. **Check all connections** (and `check.bat`) also checks Zoom and Notion.
+
+## Extras (Phase 19)
+
+- **Your week** (Dashboard): what you finished, what's overdue and due next, hours logged and how full your plan is, all counted from your own data. **Reword with AI** only rewrites those numbers; it can't add new ones.
+- **Draft reply** (Email): the AI drafts a reply to one of your emails in the tone you pick. It's saved in the app and you copy it into Gmail or Outlook. CommitmentOS never sends mail.
+- **From meeting notes** (My tasks): paste notes, the AI lists your action items, you tick the ones to add. Nothing is saved until you choose. Without AI it picks lines that look like actions.
+- **GitHub pull request** on a task: paste the PR link in the task (only `https://github.com/owner/repo/pull/N` links are accepted). The task shows "PR #N".
+- **What if this task moved?** (Planning → Team load): pick a task you gave out and a person to see both people's load before and after. Nothing moves.
+- **Burnout risk** (Planning → Team load): flagged when someone was over capacity on most of the last 14 tracked days, or their open work is 125% of their time now.
+- **Voice input**: the microphone button in Add task (Chrome and Edge).
+- **Menu language**: English, हिन्दी or தமிழ் from the account menu. Only menus are translated for now.
+- **Checks on GitHub**: every pull request runs the backend tests and the website build (`.github/workflows/ci.yml`). It uses no keys.
+- Fix: Outlook mail no longer breaks the Email page, and opens in Outlook.
+
+## On your phone (Phase 18)
+
+The app works on phone screens: a tab bar at the bottom (Home, Tasks, Time, Calendar, or Approvals for Team Leads, Managers and HR, and More for every other page), timesheets one day at a time with big number boxes, an **Approvals** page with leave and timesheets together, and a notice when you're offline.
+
+**Open it on your phone and install it**
+
+1. Laptop and phone on the same Wi-Fi.
+2. Run `start-phone.bat` (Windows) or `./start-phone.sh`. Windows may ask to let Node.js through the firewall: allow **Private networks** only.
+3. The Phone window shows `Network: https://192.168.x.x:5174`. Open that on your phone.
+4. The phone warns that the connection isn't private, because the certificate was made on your laptop. Tap **Advanced → Continue**.
+5. Sign in. On Android Chrome: menu → **Install app**. On iPhone Safari: Share → **Add to Home Screen**.
+
+Notes:
+- While phone mode runs, anyone on the same Wi-Fi can reach the sign-in page, so use it on a network you trust and keep two-step sign-in on for HR.
+- Connect Google, Microsoft and Slack accounts from the laptop (their sign-in pages return to `localhost`). Once connected, everything shows on the phone too.
+- The installed app keeps only its own files on the phone (no tasks, mail or other data). Without a connection it opens and says you're offline.
+- `start.bat` is unchanged and stays on `localhost` only.
+
+## Security hardening (Phase 17)
+
+- **Two-step sign-in.** On **My profile → Two-step sign-in**, scan the QR code with any authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…) and type the 6-digit code. You get 8 one-time recovery codes; save them. After that, signing in asks for the code from your phone.
+- **Required for some roles.** Set `REQUIRE_2FA_ROLES=hr` (or `hr,manager`) in `backend/.env`. People in those roles are taken to a setup page after signing in and can't use the app until it's on. They can't turn it off.
+- **Lost phone.** Use a recovery code. If those are gone too, HR uses **Reset two-step sign-in** on Employees (after checking it's really them).
+- **Where you're signed in.** My profile lists every device with its last activity. Sign out one, or all others. HR can **Sign out everywhere** for anyone.
+- **Too many failures from one network.** After `IP_MAX_FAILURES` (default 20) failed sign-ins in `IP_WINDOW_MINUTES` (15) from one address, sign-in is paused for that address.
+- **Your data.** My profile → **Download my data** gives a zip of everything the app holds about you (no passwords, keys or tokens).
+- **Former employees.** After deactivating someone, HR can **Remove personal data**: their connected accounts, mail, chat and calendar copies, notifications and the tasks made from them are deleted, and their name and email are replaced. Timesheets and approvals stay, anonymously. Type their employee ID to confirm; it can't be undone.
+- The server sends security headers (no framing, no sniffing, no caching of API answers).
 
 ## Security in Phase 1
 

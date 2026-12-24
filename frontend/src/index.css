@@ -57,3 +57,18 @@ body {
 .role-team_lead { --role: oklch(0.56 0.14 155); }
 .role-manager { --role: oklch(0.6 0.15 60); }
 .role-hr { --role: oklch(0.55 0.18 330); }
+
+/* Phones: a table marked .stack-table shows each row as a small card, so actions stay on screen. */
+@media (max-width: 767px) {
+  .stack-table thead { display: none; }
+  .stack-table, .stack-table tbody, .stack-table tr, .stack-table td { display: block; width: 100%; }
+  .stack-table tr { padding: 0.5rem 0; }
+  .stack-table td { padding-top: 0.25rem; padding-bottom: 0.25rem; }
+  .stack-table td:empty { display: none; }
+  .stack-table td > .justify-end { justify-content: flex-start; margin-left: -0.5rem; }
+}
+
+/* Bigger tap targets on touch screens. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: max(16px, 1em); }
+}

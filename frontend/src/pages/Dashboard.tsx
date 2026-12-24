@@ -10,6 +10,7 @@ import type { AuditEntry, Contact, Role, Sprint, Task, TaskCounts, User } from "
 import { TaskRow } from "@/components/tasks";
 import { SprintCard } from "./Jira";
 import { dayLabel, fmtDate, fmtDateTime, timeLabel } from "@/lib/utils";
+import { WeeklySummaryCard } from "@/components/Extras";
 import { Avatar, Badge, Button, Card, CardBody, CardHeader, Empty, RoleBadge, Spinner, Stat } from "@/components/ui";
 
 type Count = { name: string; count: number };
@@ -22,6 +23,7 @@ interface Base {
   away: Away[]; pending_approvals: number;
   assigned_to_me: { open: number; overdue: number };
   sprints?: Sprint[];
+  projects: { id: string; name: string; key: string; health: { level: "green" | "amber" | "red"; progress: number; flags: { level: string; text: string }[] }; end_date: string | null; next_milestone: { name: string; due_date: string } | null }[];
   meetings_next: { id: string; title: string; date: string; start: string; end: string; meet: string | null }[];
   delegation?: { open: number; overdue: number; blocked: number; quiet: number; overloaded: { name: string; open: number; overdue: number }[] };
 }
@@ -48,9 +50,22 @@ export default function DashboardPage() {
           <Link to="/leave"><Button size="sm">Review</Button></Link>
         </Card>
       )}
+      {d.projects.length > 0 && (
+        <Card>
+          <CardHeader title="My projects" icon={ListTodo} action={<Link to="/projects"><Button variant="outline" size="sm">All projects</Button></Link>} />
+          <ul className="divide-y">{d.projects.map((p) => (
+            <li key={p.id}><Link to={`/projects/${p.id}`} className="flex items-center gap-4 px-5 py-3 text-sm hover:bg-surface-2">
+              <div className="min-w-0 flex-1"><div className="font-medium">{p.name} <span className="font-normal text-muted">· {p.key}</span></div>
+                <div className="text-xs text-muted">{p.next_milestone ? `Next: ${p.next_milestone.name}, ${dayLabel(p.next_milestone.due_date)}` : p.end_date ? `Ends ${dayLabel(p.end_date)}` : ""}{p.health.flags.find((f) => f.level !== "info") ? ` · ${p.health.flags.find((f) => f.level !== "info")!.text}` : ""}</div></div>
+              <div className="w-32"><div className="h-2 rounded-full bg-surface-2"><div className={`h-2 rounded-full ${p.health.level === "red" ? "bg-danger" : p.health.level === "amber" ? "bg-warning" : "bg-success"}`} style={{ width: `${p.health.progress}%` }} /></div></div>
+              <span className="w-10 text-right text-xs tabular-nums text-muted">{p.health.progress}%</span>
+            </Link></li>))}</ul>
+        </Card>
+      )}
       {d.delegation && <DelegationPanel x={d.delegation} />}
       {d.sprints?.[0] && <SprintCard sp={d.sprints[0]} compact />}
       <MyTasksPanel t={d.my_tasks} assigned={d.assigned_to_me} />
+      <WeeklySummaryCard />
       {d.meetings_next.length > 0 && (
         <Card>
           <CardHeader title="Next meetings" icon={CalendarClock} action={<Link to="/meetings"><Button variant="outline" size="sm">Meetings</Button></Link>} />

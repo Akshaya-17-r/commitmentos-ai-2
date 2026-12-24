@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound, Lock, Pencil, Plus, Search, UserCheck, UserX, Users } from "lucide-react";
+import { Copy, Eraser, KeyRound, Lock, LogOut, Pencil, Plus, Search, ShieldCheck, ShieldOff, UserCheck, UserX, Users } from "lucide-react";
 import { toast } from "sonner";
 import { get, patch, post } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -52,7 +52,7 @@ export default function EmployeesPage() {
         {list.isLoading ? <Spinner /> : list.error ? <p className="p-5 text-sm text-danger">{(list.error as Error).message}</p> :
           !list.data?.items.length ? <Empty icon={Users} title={debounced || role ? "No one matches these filters" : "No employees yet"} text={debounced || role ? undefined : "Add your first employee to get started."} /> : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="stack-table w-full text-sm">
               <thead className="bg-surface-2 text-left text-xs text-muted">
                 <tr><th className="px-4 py-2.5 font-medium">Employee</th><th className="px-4 py-2.5 font-medium">Role</th><th className="px-4 py-2.5 font-medium">Reports to</th><th className="px-4 py-2.5 font-medium">Account</th><th className="px-4 py-2.5" /></tr>
               </thead>
@@ -87,6 +87,12 @@ function Row({ u, onEdit, onTemp }: { u: User; onEdit: () => void; onTemp: (pw: 
     onSuccess: () => { refresh(); toast.success(u.active ? `${u.name} was deactivated and signed out.` : `${u.name} can sign in again.`); },
     onError: (e) => toast.error((e as Error).message),
   });
+  const reset2fa = useMutation({ mutationFn: () => post(`/users/${u.id}/reset-2fa`), onSuccess: () => { refresh(); toast.success(`${u.name}'s two-step sign-in was reset and they were signed out.`); }, onError: (e) => toast.error((e as Error).message) });
+  const signOut = useMutation({ mutationFn: () => post<{ ended: number }>(`/users/${u.id}/sign-out-everywhere`), onSuccess: (r) => toast.success(`${u.name} was signed out of ${r.ended} place${r.ended === 1 ? "" : "s"}.`), onError: (e) => toast.error((e as Error).message) });
+  const erase = useMutation({
+    mutationFn: (confirm_employee_id: string) => post<{ name_now: string }>(`/users/${u.id}/erase`, { confirm_employee_id }),
+    onSuccess: (r) => { refresh(); toast.success(`Personal data removed. Shown now as ${r.name_now}.`); }, onError: (e) => toast.error((e as Error).message),
+  });
   const isMe = me?.id === u.id;
   return (
     <tr className={u.active ? "" : "opacity-60"}>
@@ -107,7 +113,8 @@ function Row({ u, onEdit, onTemp }: { u: User; onEdit: () => void; onTemp: (pw: 
       </td>
       <td className="px-4 py-3">
         <div className="flex flex-wrap gap-1">
-          {!u.active ? <Badge>Inactive</Badge> : u.locked ? <Badge tone="danger"><Lock className="size-3" />Locked</Badge> : u.must_change_password ? <Badge tone="warning">Temporary password</Badge> : <Badge tone="success">Active</Badge>}
+          {u.twofa_enabled && <Badge tone="info"><ShieldCheck className="size-3" />2-step sign-in</Badge>}
+          {u.erased ? <Badge>Data removed</Badge> : !u.active ? <Badge>Inactive</Badge> : u.locked ? <Badge tone="danger"><Lock className="size-3" />Locked</Badge> : u.must_change_password ? <Badge tone="warning">Temporary password</Badge> : <Badge tone="success">Active</Badge>}
         </div>
         <div className="mt-1 text-xs text-muted">Last sign-in: {fmtDateTime(u.last_login_at)}</div>
       </td>
@@ -116,7 +123,13 @@ function Row({ u, onEdit, onTemp }: { u: User; onEdit: () => void; onTemp: (pw: 
           <Button variant="ghost" size="icon" onClick={onEdit} aria-label={`Edit ${u.name}`} title="Edit"><Pencil /></Button>
           {u.active && <Button variant="ghost" size="icon" loading={reset.isPending} aria-label={`Reset password for ${u.name}`} title={u.locked ? "Reset password and unlock" : "Reset password"}
             onClick={() => { if (confirm(`Reset ${u.name}'s password? They will be signed out and get a new temporary password.`)) reset.mutate(); }}><KeyRound /></Button>}
-          {!isMe && <Button variant="ghost" size="icon" loading={toggle.isPending} aria-label={u.active ? `Deactivate ${u.name}` : `Reactivate ${u.name}`} title={u.active ? "Deactivate" : "Reactivate"}
+          {u.active && !isMe && <Button variant="ghost" size="icon" loading={signOut.isPending} aria-label={`Sign ${u.name} out everywhere`} title="Sign out everywhere"
+            onClick={() => { if (confirm(`Sign ${u.name} out on every device now?`)) signOut.mutate(); }}><LogOut /></Button>}
+          {u.twofa_enabled && !isMe && <Button variant="ghost" size="icon" loading={reset2fa.isPending} aria-label={`Reset two-step sign-in for ${u.name}`} title="Reset two-step sign-in (lost phone)"
+            onClick={() => { if (confirm(`Reset ${u.name}'s two-step sign-in? Do this only if you've checked it's really them (e.g. lost phone). They'll set it up again.`)) reset2fa.mutate(); }}><ShieldOff /></Button>}
+          {!u.active && !u.erased && <Button variant="ghost" size="icon" loading={erase.isPending} aria-label={`Remove ${u.name}'s personal data`} title="Remove personal data (former employee)"
+            onClick={() => { const id = prompt(`This permanently deletes ${u.name}'s connected accounts, mail and chat copies, calendar copies, notifications and tasks made from their inbox or chats, and replaces their name and email. Timesheets and approvals stay, anonymously.\n\nType ${u.employee_id} to confirm:`); if (id) erase.mutate(id); }}><Eraser className="text-danger" /></Button>}
+          {!isMe && !u.erased && <Button variant="ghost" size="icon" loading={toggle.isPending} aria-label={u.active ? `Deactivate ${u.name}` : `Reactivate ${u.name}`} title={u.active ? "Deactivate" : "Reactivate"}
             onClick={() => { if (!u.active || confirm(`Deactivate ${u.name}? They will be signed out and can't sign in until reactivated.`)) toggle.mutate(); }}>
             {u.active ? <UserX className="text-danger" /> : <UserCheck className="text-success" />}
           </Button>}

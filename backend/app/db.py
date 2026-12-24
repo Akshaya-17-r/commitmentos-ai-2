@@ -39,7 +39,7 @@ def ensure_indexes(db: Database) -> None:
     # Phase 2
     db.gmail_accounts.create_index([("user_id", ASCENDING)], unique=True)
     db.oauth_states.create_index([("state", ASCENDING)], unique=True)
-    db.emails.create_index([("user_id", ASCENDING), ("gmail_id", ASCENDING)], unique=True)
+    _email_indexes(db)
     db.emails.create_index([("user_id", ASCENDING), ("received_at", DESCENDING)])
     db.tasks.create_index([("user_id", ASCENDING), ("status", ASCENDING), ("due_date", ASCENDING)])
     # Phase 3
@@ -61,6 +61,28 @@ def ensure_indexes(db: Database) -> None:
     db.jira_people.create_index([("account_id", ASCENDING)], unique=True)
     db.tasks.create_index([("source", ASCENDING), ("jira_key", ASCENDING)])
     db.webhook_log.create_index([("at", DESCENDING)])
+    # Phase 10
+    db.projects.create_index([("owner_id", ASCENDING)])
+    db.projects.create_index([("member_ids", ASCENDING)])
+    db.milestones.create_index([("project_id", ASCENDING), ("due_date", ASCENDING)])
+    db.tasks.create_index([("project_id", ASCENDING)])
+    db.handovers.create_index([("approver_id", ASCENDING), ("status", ASCENDING)])
+    db.handovers.create_index([("from_id", ASCENDING)])
+    db.handovers.create_index([("leave_id", ASCENDING)])
+    db.users.create_index([("slack_id", ASCENDING)])
+    db.time_entries.create_index([("user_id", ASCENDING), ("date", ASCENDING)])
+    db.time_entries.create_index([("task_id", ASCENDING)])
+    db.time_entries.create_index([("project_id", ASCENDING)])
+    db.timesheets.create_index([("user_id", ASCENDING), ("week", ASCENDING)])
+    db.timesheets.create_index([("status", ASCENDING), ("week", ASCENDING)])
+    db.load_snapshots.create_index([("date", ASCENDING)])
+    db.sessions.create_index([("user_id", ASCENDING), ("revoked_at", ASCENDING)])
+    db.sessions.create_index([("expires_at", ASCENDING)], expireAfterSeconds=7 * 86400)  # old sessions are cleaned up a week after expiry
+    db.login_failures.create_index([("ip", ASCENDING), ("at", ASCENDING)])
+    db.login_failures.create_index([("at", ASCENDING)], expireAfterSeconds=3600)
+    db.twofa_challenges.create_index([("expires_at", ASCENDING)], expireAfterSeconds=0)
+    db.load_snapshots.create_index([("user_id", ASCENDING), ("date", ASCENDING)])
+    db.chat_messages.create_index([("user_id", ASCENDING), ("at", ASCENDING)])
     # Phase 8
     db.assistant_actions.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
 
@@ -71,3 +93,19 @@ def ping() -> bool:
         return True
     except Exception:
         return False
+
+
+
+def _email_indexes(db: Database) -> None:
+    """Gmail and (Phase 16) Outlook mail share one collection: each ID is unique only among its own kind.
+    Databases from before Phase 16 have a plain unique (user_id, gmail_id) index; it is replaced once."""
+    from pymongo.errors import OperationFailure
+    for name, info in db.emails.index_information().items():
+        if info.get("key") == [("user_id", 1), ("gmail_id", 1)] and "partialFilterExpression" not in info:
+            db.emails.drop_index(name)
+    for field in ("gmail_id", "outlook_id"):
+        try:
+            db.emails.create_index([("user_id", ASCENDING), (field, ASCENDING)], unique=True, name=f"user_{field}_unique",
+                                   partialFilterExpression={field: {"$exists": True}})
+        except OperationFailure:
+            pass  # already there

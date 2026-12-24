@@ -17,6 +17,10 @@ export interface User {
   manager_name?: string | null;
   joined_on?: string | null;
   must_change_password?: boolean;
+  must_setup_2fa?: boolean;
+  twofa?: { enabled: boolean; required: boolean };
+  twofa_enabled?: boolean;
+  erased?: boolean;
   last_login_at?: string | null;
   locked?: boolean;
   created_at?: string | null;
@@ -35,7 +39,8 @@ export type TaskKind = "task" | "meeting" | "deadline" | "follow_up" | "review" 
 
 export interface Task {
   id: string; title: string; details: string; kind: TaskKind; priority: Priority;
-  due_date: string | null; due_time: string | null; status: "open" | "in_progress" | "blocked" | "done"; source: "gmail" | "manual" | "assigned" | "jira" | "automation" | "slack" | "teams" | "project";
+  due_date: string | null; due_time: string | null; status: "open" | "in_progress" | "blocked" | "done"; source: "gmail" | "manual" | "assigned" | "jira" | "automation" | "slack" | "teams" | "project" | "outlook";
+  github_pr?: { url: string; repo: string; number: number } | null;
   jira_key?: string | null; jira_url?: string | null; jira_status?: string | null; jira_sprint?: string | null;
   assigned_by?: string | null; assigned_by_name?: string | null; updates?: { at: string; by: string | null; status: string | null; text: string | null }[];
   asked_by?: string | null; email_id?: string | null; email_subject?: string | null; email_from?: string | null;
@@ -56,7 +61,7 @@ export interface GmailStatus {
 export interface EmailItem {
   id: string; subject: string; from_name: string; from_email: string; received_at: string; snippet?: string;
   status: "pending" | "failed" | "analysed"; is_work?: boolean | null; category?: string | null; summary?: string | null;
-  ai_error?: string | null; tasks: { id: string; title: string; status: string; due_date: string | null }[]; gmail_url: string;
+  ai_error?: string | null; tasks: { id: string; title: string; status: string; due_date: string | null }[]; gmail_url: string | null; open_url?: string | null; source?: string;
 }
 
 export type LeaveType = "casual" | "sick" | "earned" | "wfh" | "comp_off" | "unpaid" | "other";
