@@ -247,10 +247,24 @@ def check_zoom() -> dict:
         return _r("Zoom", "skip", "ZOOM_ACCOUNT_ID / ZOOM_CLIENT_ID / ZOOM_CLIENT_SECRET are not set.", "See README → More integrations → Zoom.")
     zoom._token.update(value=None, until=0)  # noqa: SLF001 - always ask Zoom afresh here
     try:
-        _, ms = _timed(zoom.token)
-        return _r("Zoom", "ok", "Zoom accepts the app's credentials, so meetings can get Zoom links.", ms=ms)
+        tok, ms = _timed(zoom.token)
     except (zoom.ZoomError, httpx.HTTPError) as e:
         return _r("Zoom", "fail", str(e), "In the Zoom App Marketplace, check the Server-to-Server OAuth app is activated.")
+    host = get_settings().zoom_host.strip()
+    if not host:
+        # Zoom's docs: Server-to-Server apps must name the host user; "me" is for user-level apps.
+        return _r("Zoom", "warn", "Zoom accepts the credentials, but ZOOM_HOST is empty.",
+                  "Set ZOOM_HOST in backend/.env to the email of the Zoom user who should host meetings (usually yours).", ms=ms)
+    try:
+        with httpx.Client(timeout=10, transport=zoom.transport) as c:
+            r = c.get(f"https://api.zoom.us/v2/users/{host}", headers={"Authorization": f"Bearer {tok}"})
+    except httpx.HTTPError as e:
+        return _r("Zoom", "fail", f"Can't reach Zoom: {type(e).__name__}.", None)
+    if r.status_code == 200:
+        return _r("Zoom", "ok", f"Zoom accepts the credentials and meetings will be hosted by {host}.", ms=ms)
+    if r.status_code == 404 or (r.status_code == 400 and "not exist" in r.text.lower()):
+        return _r("Zoom", "fail", f"Zoom has no user {host} in this account.", "Set ZOOM_HOST to the email you sign in to Zoom with.")
+    return _r("Zoom", "ok", "Zoom accepts the credentials. (To let this check confirm ZOOM_HOST, add the scope user:read:user:admin.)", ms=ms)
 
 
 def check_notion() -> dict:
