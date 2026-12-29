@@ -262,3 +262,25 @@ def burnout(user_ids: list[str], current: dict[str, float]) -> dict[str, dict]:
         else:
             out[uid] = {"flag": False, "reason": None}
     return out
+
+
+# ---- sample data for a new install (HR only) ----
+
+class SampleIn(BaseModel):
+    remove: bool = False
+
+
+@router.post("/admin/sample-data")
+def sample_data(body: SampleIn, request: Request, user: dict = Depends(require_roles("hr"))) -> dict:
+    """Adds invented sample people and work (or removes them) so a new install has something to show.
+    The same code as backend/scripts/demo_data.py; the sample people use @example.com addresses."""
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parent.parent.parent / "scripts" / "demo_data.py"
+    spec = importlib.util.spec_from_file_location("cos_demo_data", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    lines: list[str] = []
+    result = mod.main(["--remove"] if body.remove else [], log=lambda *a: lines.append(" ".join(str(x) for x in a)))
+    audit.record("sample_data_removed" if body.remove else "sample_data_added", request, actor=user, detail=result)
+    return {"result": result, "log": lines[-6:]}
