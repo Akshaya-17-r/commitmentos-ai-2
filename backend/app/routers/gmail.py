@@ -77,7 +77,7 @@ def gmail_callback(request: Request, state: str = "", code: str = "", error: str
     try:
         user = current_user(request)
     except HTTPException:
-        return _back(gmail_error="You were signed out during the Google step. Sign in at http://localhost:5173 and connect again.")
+        return _back(gmail_error=f"You were signed out during the Google step. Sign in at {get_settings().app_url} and connect again.")
     if error:
         return _back(gmail_error="Google access wasn't given, so Gmail is not connected." if error == "access_denied" else f"Google said: {error}")
     if not saved or saved["user_id"] != user["_id"] or saved["expires_at"] < datetime.now(timezone.utc) or not code:

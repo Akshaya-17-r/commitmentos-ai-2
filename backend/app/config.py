@@ -6,6 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    render_external_url: str = ""  # set by Render itself, e.g. https://commitmentos.onrender.com
 
     app_name: str = "CommitmentOS AI"
     # MongoDB: local server (mongodb://localhost:27017) or a MongoDB Atlas connection string.
@@ -18,6 +19,8 @@ class Settings(BaseSettings):
     frontend_origin: str = "http://localhost:5173"
     # Set to true only when the site is served over https.
     cookie_secure: bool = False
+    trust_proxy: bool = False  # true on a host such as Render, where a load balancer passes requests on
+    serve_frontend: bool = True  # serve the built website (frontend/dist) from this server when it exists
     max_failed_logins: int = 5
     lockout_minutes: int = 15
     # Phase 17: per-network limit on wrong sign-ins (on top of the per-account lockout above)
@@ -149,4 +152,22 @@ def get_settings() -> Settings:
             "JWT_SECRET is missing or too short in backend/.env. "
             "Run the setup step in the README, which creates a random one for you."
         )
+    return _use_public_url(s)
+
+
+def _use_public_url(s: Settings) -> Settings:
+    """On Render the app's public address is known at run time, so the website address, cookie
+    origin and Google redirect follow it unless they were set by hand."""
+    base = s.render_external_url.rstrip("/")
+    if base:
+        if s.app_url == "http://localhost:5173":
+            s.app_url = base
+        if s.frontend_origin == "http://localhost:5173":
+            s.frontend_origin = base
+        if s.google_redirect_uri == "http://localhost:5173/api/gmail/callback":
+            s.google_redirect_uri = base + "/api/gmail/callback"
+        if base.startswith("https://"):
+            s.cookie_secure = True
+            s.trust_proxy = True
     return s
+

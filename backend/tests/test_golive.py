@@ -69,6 +69,7 @@ def test_unexpected_error_answers_json(tmp_path):
     def boom():
         raise RuntimeError("bug")
     app.add_api_route("/api/test-boom", boom)
+    app.router.routes.insert(0, app.router.routes.pop())  # ahead of the website catch-all
     r = TestClient(app, raise_server_exceptions=False).get("/api/test-boom")
     assert r.status_code == 500
     assert "Something went wrong on the server" in r.json()["detail"]

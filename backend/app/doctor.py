@@ -39,7 +39,8 @@ def check_config() -> dict:
     if len(s.jwt_secret) < 32:
         problems.append("JWT_SECRET is missing or too short")
     try:
-        Fernet(s.token_encryption_key.encode())
+        from .security import fernet_key
+        Fernet(fernet_key(s.token_encryption_key))
     except (ValueError, TypeError):
         problems.append("TOKEN_ENCRYPTION_KEY is missing or not a valid key")
     if problems:

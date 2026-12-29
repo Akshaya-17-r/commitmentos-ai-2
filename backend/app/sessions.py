@@ -26,7 +26,8 @@ def client_ip(request: Request | None) -> str:
         return "unknown"
     peer = request.client.host
     fwd = request.headers.get("x-forwarded-for")
-    if peer in LOOPBACK and fwd:
+    from .config import get_settings
+    if fwd and (peer in LOOPBACK or get_settings().trust_proxy):
         last = fwd.split(",")[-1].strip()
         if last:
             return last

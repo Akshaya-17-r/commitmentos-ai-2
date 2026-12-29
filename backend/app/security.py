@@ -129,3 +129,19 @@ def normalize_phone(phone: str | None) -> str | None:
     if len(digits) == 12 and digits.startswith("91"):
         digits = digits[2:]
     return digits or None
+
+
+def fernet_key(raw: str) -> bytes:
+    """TOKEN_ENCRYPTION_KEY as a Fernet key. A proper Fernet key is used as it is; any other long
+    random value (such as one Render generates) is turned into one, so both kinds work."""
+    import base64
+    import hashlib
+    from cryptography.fernet import Fernet
+    raw = (raw or "").strip()
+    try:
+        Fernet(raw.encode())
+        return raw.encode()
+    except (ValueError, TypeError):
+        if len(raw) < 32:
+            raise ValueError("TOKEN_ENCRYPTION_KEY is missing or too short") from None
+        return base64.urlsafe_b64encode(hashlib.sha256(raw.encode()).digest())

@@ -38,6 +38,32 @@ async def lifespan(app: FastAPI):
         lp.stop()
 
 
+def _mount_website(app: FastAPI, s) -> None:
+    """On a host such as Render one server gives both the API and the built website, so the
+    sign-in cookie stays on one address. Locally start.bat runs the website separately."""
+    from pathlib import Path
+    from fastapi import HTTPException
+    from fastapi.responses import FileResponse
+    dist = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
+    if not (s.serve_frontend and (dist / "index.html").is_file()):
+        return
+    root = dist.resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def website(path: str):
+        if path.startswith("api/") or path == "api":
+            raise HTTPException(404, "Not found.")
+        f = (root / path).resolve()
+        if path and f.is_file() and root in f.parents:
+            resp = FileResponse(f)
+            if path.startswith("assets/"):  # file names carry a content hash
+                resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            return resp
+        resp = FileResponse(root / "index.html")  # the website's own routes, e.g. /dashboard
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+
 def create_app() -> FastAPI:
     s = get_settings()
     app = FastAPI(title=f"{s.app_name} API", version="3.19.0", lifespan=lifespan)
@@ -105,6 +131,7 @@ def create_app() -> FastAPI:
         ok = db.ping()
         return {"ok": ok, "database": "connected" if ok else "not connected — check MONGODB_URI in backend/.env"}
 
+    _mount_website(app, s)  # last, so every /api route is matched first
     return app
 
 

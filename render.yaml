@@ -1,0 +1,42 @@
+# Render Blueprint: one web service that runs the API and the website together.
+# The app's address, secure cookies and the Google redirect follow RENDER_EXTERNAL_URL by themselves.
+# Secrets are never stored here: generated ones are made by Render, your own keys go in the
+# Render dashboard (service → Environment).
+services:
+  - type: web
+    name: commitmentos
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: TOKEN_ENCRYPTION_KEY
+        generateValue: true
+      - key: N8N_SECRET
+        generateValue: true
+      - key: N8N_INTAKE_KEY
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: JIRA_BASE_URL
+        sync: false
+      - key: JIRA_EMAIL
+        sync: false
+      - key: JIRA_API_TOKEN
+        sync: false
+      - key: SLACK_BOT_TOKEN
+        sync: false
+      - key: SLACK_APP_TOKEN
+        sync: false
+      - key: NOTION_TOKEN
+        sync: false
+      - key: NOTION_PARENT_PAGE_ID
+        sync: false
