@@ -212,13 +212,16 @@ def _run_chain(call) -> object:
             continue
         try:
             return call(prov, model)
-        except (Busy, OllamaDown) as e:
+        except (Busy, OllamaDown, AIError) as e:
+            import logging
+            logging.getLogger("commitmentos").warning("AI %s:%s failed: %s", prov, model, e)
+            if not isinstance(e, (Busy, OllamaDown)):
+                _cool(f"{prov}:{model}", 1800)
+                skip.add(prov)
+                last = real = e
+                continue
             _cool(f"{prov}:{model}", 120)
             last = e
-        except AIError as e:  # e.g. a rejected key: every model of this provider would fail the same way
-            _cool(f"{prov}:{model}", 1800)
-            skip.add(prov)
-            last = real = e
     if real is not None and (last is real or len(ready) == 1):
         raise real
     raise AIError(_all_busy(last))
@@ -250,12 +253,16 @@ def _openai_compat(prov: str, model: str, messages: list[dict], timeout: float, 
             r = c.post(url, json=body, headers=headers)
     except httpx.HTTPError as e:
         raise Busy(f"Couldn't reach {name}.") from e
-    if r.status_code in (401, 403):
-        raise AIError(f"{name} rejected the API key.")
-    if r.status_code in (404, 408, 413, 429) or r.status_code >= 500:
-        raise Busy(f"{name} is busy or over its limit ({r.status_code}).")
     if r.status_code != 200:
-        raise AIError(f"{name} returned an error ({r.status_code}).")
+        try:
+            detail = str(r.json().get("error", {}).get("message", ""))[:200]
+        except ValueError:
+            detail = r.text[:200]
+        if r.status_code in (401, 403):
+            raise AIError(f"{name} rejected the API key.")
+        if r.status_code in (404, 408, 413, 429) or r.status_code >= 500:
+            raise Busy(f"{name} is busy or over its limit ({r.status_code}: {detail}).")
+        raise AIError(f"{name} returned an error ({r.status_code}: {detail}).")
     try:
         return r.json()["choices"][0]["message"]
     except (KeyError, IndexError, ValueError) as e:
