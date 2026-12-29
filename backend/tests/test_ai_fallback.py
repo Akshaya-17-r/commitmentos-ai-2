@@ -51,3 +51,20 @@ def test_groq_tool_chat(client, monkeypatch):
                                lambda n, a: {"count": 2})
     assert reply == "You have 2 tasks." and used == ["my_tasks"]
     get_settings.cache_clear()
+
+
+def test_models_come_from_the_provider_list(client, monkeypatch):
+    """A configured model that the provider no longer offers is skipped; listed ones are used."""
+    _settings(monkeypatch, GEMINI_API_KEY="", GROQ_API_KEY="q", GROQ_MODELS="old-model-gone", AI_DISCOVER_MODELS="true")
+    calls = []
+
+    def groq(req):
+        if req.method == "GET":
+            return httpx.Response(200, json={"data": [{"id": "whisper-large-v3"}, {"id": "llama-9b-new"}, {"id": "big-120b-model"}]})
+        calls.append(json.loads(req.content)["model"])
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"ok": 1}'}}]})
+
+    monkeypatch.setattr(ai, "openai_transport", httpx.MockTransport(groq))
+    assert ai.generate_json("x", {"type": "object"}) == {"ok": 1}
+    assert calls == ["big-120b-model"]  # largest available, the gone model and audio models skipped
+    get_settings.cache_clear()

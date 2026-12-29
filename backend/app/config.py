@@ -140,6 +140,7 @@ class Settings(BaseSettings):
     gemini_fallback_models: str = "gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite"
     # Free backups used when Gemini is busy or over its limit (keys from console.groq.com and openrouter.ai).
     groq_api_key: str = ""
+    ai_discover_models: bool = True  # ask each AI service which models it offers now
     groq_models: str = "llama-3.3-70b-versatile,llama-3.1-8b-instant"
     openrouter_api_key: str = ""
     openrouter_models: str = "meta-llama/llama-3.3-70b-instruct:free,google/gemma-3-27b-it:free"

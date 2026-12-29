@@ -180,21 +180,69 @@ def _split(v: str) -> list[str]:
     return [x.strip() for x in (v or "").split(",") if x.strip()]
 
 
+_models_cache: dict[str, tuple[float, list[str]]] = {}
+
+
+def _live_models(prov: str) -> list[str]:
+    """The models this provider offers right now (asked once every 6 hours), best first.
+    Model names change often, so nothing here depends on one name still existing."""
+    import time
+    hit = _models_cache.get(prov)
+    if hit and hit[0] > time.monotonic():
+        return hit[1]
+    s = get_settings()
+    names: list[str] = []
+    if not s.ai_discover_models:
+        return names
+    try:
+        if prov == "gemini":
+            with httpx.Client(timeout=10, transport=transport) as c:
+                r = c.get("https://generativelanguage.googleapis.com/v1beta/models", params={"pageSize": 200},
+                          headers={"x-goog-api-key": s.gemini_api_key})
+            for m in r.json().get("models", []) if r.status_code == 200 else []:
+                n = m.get("name", "").removeprefix("models/")
+                if "generateContent" in m.get("supportedGenerationMethods", []) and "flash" in n and not any(
+                        x in n for x in ("image", "tts", "audio", "live", "thinking", "exp", "preview-tts", "embedding")):
+                    names.append(n)
+            names.sort(key=lambda n: ("latest" not in n, "lite" in n, n), reverse=False)
+        else:
+            url = "https://api.groq.com/openai/v1/models" if prov == "groq" else "https://openrouter.ai/api/v1/models"
+            key = s.groq_api_key if prov == "groq" else s.openrouter_api_key
+            with httpx.Client(timeout=10, transport=openai_transport) as c:
+                r = c.get(url, headers={"Authorization": f"Bearer {key}"})
+            for m in r.json().get("data", []) if r.status_code == 200 else []:
+                n = m.get("id", "")
+                if prov == "openrouter" and not n.endswith(":free"):
+                    continue
+                if any(x in n for x in ("whisper", "guard", "tts", "playai", "orpheus", "prompt-guard", "embed", "vision", "distil")):
+                    continue
+                names.append(n)
+            size = lambda n: max([int(x) for x in re.findall(r"(\d+)b", n.lower())] or [0])
+            names.sort(key=lambda n: -size(n))
+    except (httpx.HTTPError, ValueError, AttributeError):
+        names = []
+    _models_cache[prov] = (time.monotonic() + (6 * 3600 if names else 300), names)
+    return names
+
+
 def _chain() -> list[tuple[str, str]]:
-    """(provider, model) pairs to try in order: local Ollama if chosen, every Gemini model, then free backups."""
+    """(provider, model) pairs to try in order: local Ollama if chosen, Gemini, then the free backups.
+    The configured names come first; models the provider lists as available fill in the rest."""
     s = get_settings()
     out: list[tuple[str, str]] = []
     if _provider() == "ollama":
         out.append(("ollama", s.ollama_model))
         if not s.ai_fallback_to_gemini:
             return out
-    if s.gemini_api_key:
-        for m in dict.fromkeys([s.gemini_model, *_split(s.gemini_fallback_models)]):
-            out.append(("gemini", m))
-    if s.groq_api_key:
-        out += [("groq", m) for m in _split(s.groq_models)]
-    if s.openrouter_api_key:
-        out += [("openrouter", m) for m in _split(s.openrouter_models)]
+    plan = [("gemini", s.gemini_api_key, [s.gemini_model, *_split(s.gemini_fallback_models)]),
+            ("groq", s.groq_api_key, _split(s.groq_models)),
+            ("openrouter", s.openrouter_api_key, _split(s.openrouter_models))]
+    for prov, key, wanted in plan:
+        if not key:
+            continue
+        live = _live_models(prov)
+        picked = [m for m in wanted if not live or m in live] + [m for m in live if m not in wanted]
+        out += [(prov, m) for m in list(dict.fromkeys(picked))[:4]]
     return out
 
 

@@ -7,6 +7,9 @@ os.environ.setdefault("MONGODB_DB", "commitmentos_test")
 os.environ.setdefault("GOOGLE_CLIENT_ID", "test-client.apps.googleusercontent.com")
 os.environ.setdefault("GOOGLE_CLIENT_SECRET", "test-client-secret")
 os.environ.setdefault("GEMINI_API_KEY", "test-gemini-key")
+os.environ.setdefault("AI_DISCOVER_MODELS", "false")
+os.environ["GROQ_API_KEY"] = ""
+os.environ["OPENROUTER_API_KEY"] = ""
 os.environ.setdefault("TOKEN_ENCRYPTION_KEY", "q2JZ5V7bWm2rX3s9Yt0uPa1kLdEfGhIjKlMnOpQrStU=")
 os.environ.setdefault("GMAIL_SYNC_MINUTES", "0")
 os.environ.setdefault("FOLLOWUP_MINUTES", "0")
@@ -66,5 +69,7 @@ def _fresh_ai_cooldowns():
     """Each test starts with no AI provider marked busy by an earlier test."""
     from app import ai
     ai._cooldown.clear()
+    ai._models_cache.clear()
     yield
     ai._cooldown.clear()
+    ai._models_cache.clear()
