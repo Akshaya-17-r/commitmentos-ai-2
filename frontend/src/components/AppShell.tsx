@@ -214,7 +214,7 @@ export default function AppShell() {
           </div>
         </header>
         {!online && <div role="status" className="border-b bg-warning-soft px-4 py-2 text-center text-sm">You're offline. Changes won't save until you're connected again.</div>}
-        <main className="flex-1 overflow-y-auto"><div className="mx-auto max-w-7xl px-3 py-4 pb-24 sm:px-6 sm:py-6 lg:px-8 lg:pb-6"><Outlet /></div></main>
+        <main className="flex-1 overflow-y-auto"><div className="mx-auto max-w-7xl px-3 py-4 pb-24 sm:px-6 sm:py-6 lg:px-8 lg:pb-6"><div key={loc.pathname} className="page-enter"><Outlet /></div></div></main>
         <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
           {tabs.map((it) => (
             <NavLink key={it.to} to={it.to} end={it.end} aria-label={it.to === "/approvals" && waiting ? `Approvals, ${waiting} waiting` : undefined}

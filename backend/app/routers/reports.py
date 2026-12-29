@@ -56,7 +56,13 @@ def snapshot_loads(day: date | None = None) -> int:
     st = planning.team_state(users, d, d + timedelta(days=6))
     docs = [{"_id": f"{uid}:{d.isoformat()}", "user_id": uid, "date": d.isoformat(), "load": s["load"] if s["load"] != float("inf") else 9.99,
              "open_h": s["open_h"], "cap_h": s["cap"], "meeting_h": s["meeting_h"]} for uid, s in st.items()]
-    db.load_snapshots.insert_many(docs)
+    from pymongo.errors import BulkWriteError
+    try:
+        db.load_snapshots.insert_many(docs, ordered=False)
+    except BulkWriteError as e:  # another request saved today's snapshot at the same moment
+        if any(err.get("code") != 11000 for err in e.details.get("writeErrors", [])):
+            raise
+        return e.details.get("nInserted", 0)
     return len(docs)
 
 

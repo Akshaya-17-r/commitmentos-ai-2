@@ -21,25 +21,17 @@ OFF = ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GEMINI_API_KEY", "ZOOM_ACCOU
        "NOTION_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "TEAMS_WORKFLOW_URL", "MS_CLIENT_ID", "MS_CLIENT_SECRET",
        "JIRA_BASE_URL", "JIRA_EMAIL", "JIRA_API_TOKEN", "N8N_WEBHOOK_URL")
 
-DEMO_PASSWORD = "Demo@2026"
-PEOPLE = [  # employee_id, name, role, department, designation, reports to (employee_id)
-    ("D-MGR1", "Priya Raman", "manager", "Engineering", "Engineering Manager", None),
-    ("D-MGR2", "Karthik Iyer", "manager", "Product", "Product Manager", None),
-    ("D-TL1", "Meera Subramanian", "team_lead", "Engineering", "Tech Lead – Web", "D-MGR1"),
-    ("D-TL2", "Arjun Menon", "team_lead", "Engineering", "Tech Lead – Mobile", "D-MGR1"),
-    ("D-E01", "Divya Krishnan", "employee", "Engineering", "Frontend Developer", "D-TL1"),
-    ("D-E02", "Rahul Nair", "employee", "Engineering", "Backend Developer", "D-TL1"),
-    ("D-E03", "Sneha Pillai", "employee", "Engineering", "QA Engineer", "D-TL1"),
-    ("D-E04", "Vikram Reddy", "employee", "Engineering", "Android Developer", "D-TL2"),
-    ("D-E05", "Lakshmi Venkat", "employee", "Engineering", "iOS Developer", "D-TL2"),
-    ("D-E06", "Naveen Kumar", "employee", "Engineering", "DevOps Engineer", "D-TL2"),
-    ("D-E07", "Ananya Bose", "employee", "Product", "UX Designer", "D-MGR2"),
-    ("D-E08", "Farhan Ali", "employee", "Product", "Business Analyst", "D-MGR2"),
+DEMO_PASSWORD = "Welcome@2027"  # starter password; each person must change it at first sign-in
+PEOPLE = [  # key, employee_id, name, role, department, designation, reports to (key), email
+    ("MGR", "EMP101", "Karthik Iyer", "manager", "Engineering", "Engineering Manager", None, "achurajan17082006+karthik@gmail.com"),
+    ("TL", "EMP102", "Meera Subramanian", "team_lead", "Engineering", "Tech Lead", "MGR", "achurajan17082006+meera@gmail.com"),
+    ("E1", "EMP103", "Akshaya Rajan", "employee", "Engineering", "Software Engineer", "TL", "akshayar.cse2023@citchennai.net"),
+    ("E2", "EMP104", "Divya Krishnan", "employee", "Engineering", "Frontend Developer", "TL", "achurajan17082006+divya@gmail.com"),
+    ("E3", "EMP105", "Rahul Nair", "employee", "Engineering", "Backend Developer", "TL", "achurajan17082006+rahul@gmail.com"),
+    ("E4", "EMP106", "Sneha Pillai", "employee", "Engineering", "QA Engineer", "TL", "achurajan17082006+sneha@gmail.com"),
 ]
-SKILLS = {"D-E01": {"react": 0.9, "css": 0.8}, "D-E02": {"python": 0.9, "mongodb": 0.7}, "D-E03": {"testing": 0.9, "python": 0.5},
-          "D-E04": {"android": 0.9, "kotlin": 0.8}, "D-E05": {"ios": 0.9, "swift": 0.8}, "D-E06": {"devops": 0.9, "python": 0.6},
-          "D-E07": {"design": 0.9, "figma": 0.9}, "D-E08": {"analysis": 0.8, "sql": 0.7}, "D-TL1": {"react": 0.8, "python": 0.8},
-          "D-TL2": {"android": 0.7, "ios": 0.7}}
+SKILLS = {"E1": {"python": 0.8, "react": 0.7}, "E2": {"react": 0.9, "css": 0.8}, "E3": {"python": 0.9, "mongodb": 0.8},
+          "E4": {"testing": 0.9, "automation": 0.7}, "TL": {"react": 0.8, "python": 0.8, "architecture": 0.8}}
 REF_FIELDS = ("user_id", "assignee_id", "assigned_by", "organizer_id", "created_by", "owner_id", "actor_id", "target_id",
               "approver_id", "from_id", "to_id", "leader_id")
 
@@ -110,22 +102,22 @@ def main(argv: list[str] | None = None, log=print) -> str:
 
     # 1. people
     uid: dict[str, str] = {}
-    for emp, name, role, dept, title, boss in PEOPLE:
-        body = {"employee_id": emp, "name": name, "email": f"{name.split()[0].lower()}.{emp.lower()}@example.com", "role": role,
-                "department": dept, "designation": title, "joined_on": str(today - timedelta(days=90 + 37 * len(uid)))}
+    for emp, eid, name, role, dept, title, boss, email in PEOPLE:
+        body = {"employee_id": eid, "name": name, "email": email, "role": role, "department": dept, "designation": title,
+                "joined_on": str(today - timedelta(days=120 + 61 * len(uid)))}
         if boss:
-            boss_role = next(p[2] for p in PEOPLE if p[0] == boss)
+            boss_role = next(p[3] for p in PEOPLE if p[0] == boss)
             body["team_lead_id" if boss_role == "team_lead" else "manager_id"] = uid[boss]
         res = call(hr["_id"], "POST", "/api/users", body)
         if res:
             uid[emp] = res["user"]["id"]
-            db.users.update_one({"_id": uid[emp]}, {"$set": {"demo": True, "must_change_password": False,
+            db.users.update_one({"_id": uid[emp]}, {"$set": {"demo": True, "must_change_password": True,
                                                               "password_hash": hash_password(DEMO_PASSWORD)}})
     if len(uid) < len(PEOPLE):
         print("Couldn't add the sample people:\n  " + "\n  ".join(problems))
         return "failed: " + "; ".join(problems[:3])
     for emp, sk in SKILLS.items():
-        call(uid["D-MGR1"] if emp != "D-E07" and emp != "D-E08" else uid["D-MGR2"], "PUT", f"/api/planning/skills/{uid[emp]}", {"skills": sk})
+        call(uid["MGR"], "PUT", f"/api/planning/skills/{uid[emp]}", {"skills": sk})
 
     # 2. holidays (skipped if HR already has that date)
     for d, name in [(date(today.year, 12, 25), "Christmas"), (date(today.year + 1, 1, 1), "New Year's Day"),
@@ -142,32 +134,29 @@ def main(argv: list[str] | None = None, log=print) -> str:
 
     # 3. projects with board tasks and milestones
     projects = [
-        ("Customer Portal 2.0", "CP", "New self-service portal for customers: sign-in, tickets and invoices.", "D-MGR1",
-         ["D-TL1", "D-E01", "D-E02", "D-E03"], -40, 60,
-         [("Design the new login screen", "D-E01", "done", -10, "high", 6, "css"),
-          ("Build login page in React", "D-E01", "done", -5, "high", 10, "react"),
-          ("Ticket list API", "D-E02", "in_progress", 3, "high", 14, "python"),
-          ("Invoice download as PDF", "D-E02", "todo", 12, "medium", 8, "python"),
-          ("Ticket list page", "D-E01", "in_progress", 6, "medium", 12, "react"),
-          ("Regression tests for sign-in", "D-E03", "review", 2, "medium", 6, "testing"),
-          ("Accessibility review", "D-E01", "todo", 20, "low", 4, "css"),
-          ("Load test the ticket API", "D-E03", "todo", 15, "medium", 5, "testing")],
-         [("Beta for 20 customers", 14), ("Public launch", 55)]),
-        ("Mobile App Launch", "MOB", "Android and iOS apps with push notifications.", "D-MGR1",
-         ["D-TL2", "D-E04", "D-E05", "D-E06"], -25, 75,
-         [("Set up CI builds for both apps", "D-E06", "done", -8, "high", 8, "devops"),
-          ("Android home screen", "D-E04", "in_progress", 4, "high", 16, "android"),
-          ("iOS home screen", "D-E05", "in_progress", 5, "high", 16, "ios"),
-          ("Push notification service", "D-E06", "todo", 10, "medium", 12, "devops"),
-          ("Play Store listing", "D-E04", "todo", 30, "low", 3, "android"),
-          ("App Store review checklist", "D-E05", "todo", 32, "low", 3, "ios")],
-         [("Internal test build", 7), ("Store release", 70)]),
-        ("HR Onboarding Revamp", "HRO", "A smoother first week for new joiners.", "HR",
-         ["D-E07", "D-E08"], 0, 90,
-         [("Interview 5 recent joiners", "D-E08", "in_progress", 5, "medium", 6, "analysis"),
-          ("Map the current onboarding steps", "D-E08", "todo", 12, "medium", 5, "analysis"),
-          ("Welcome kit design", "D-E07", "todo", 25, "low", 6, "design")],
-         [("Findings shared", 21)]),
+        ("Acme Retail – Online Store Revamp", "ACME", "New storefront, checkout and order tracking for Acme Retail (client project).", "MGR",
+         ["TL", "E1", "E2", "E3", "E4"], -45, 50,
+         [("Checkout page redesign", "E2", "done", -12, "high", 12, "react"),
+          ("Payment gateway integration (Razorpay)", "E3", "in_progress", 4, "high", 16, "python"),
+          ("Order tracking API", "E1", "in_progress", 6, "high", 14, "python"),
+          ("Product search with filters", "E2", "review", 2, "medium", 10, "react"),
+          ("Regression suite for checkout", "E4", "in_progress", 5, "high", 8, "testing"),
+          ("Performance audit – Lighthouse 90+", "E2", "todo", 15, "medium", 6, "css"),
+          ("UAT sign-off with Acme", "TL", "todo", 20, "high", 4, "architecture"),
+          ("Inventory sync with Acme ERP", "E3", "todo", 18, "medium", 12, "mongodb")],
+         [("Sprint 4 demo to Acme", 7), ("Go-live", 45)]),
+        ("FinCorp Mobile Banking App", "FIN", "Customer mobile app for FinCorp: accounts, UPI payments and statements (client project).", "MGR",
+         ["TL", "E1", "E3", "E4"], -20, 80,
+         [("Login with OTP and biometrics", "E1", "in_progress", 8, "high", 14, "react"),
+          ("Account statement PDF service", "E3", "todo", 14, "medium", 10, "python"),
+          ("Security test plan (OWASP MASVS)", "E4", "todo", 12, "high", 6, "testing"),
+          ("API contract review with FinCorp", "TL", "done", -6, "medium", 3, "architecture")],
+         [("Alpha build to FinCorp", 25)]),
+        ("Payroll & HR Portal Upgrade", "HRP", "Internal: move payroll inputs and leave policies to the new HR portal.", "HR",
+         ["E2", "E3"], -5, 60,
+         [("Leave policy page", "E2", "in_progress", 9, "medium", 6, "react"),
+          ("Payroll export to bank format", "E3", "todo", 16, "high", 8, "python")],
+         [("Pilot with HR team", 30)]),
     ]
     uid["HR"] = hr["_id"]
     for name, key, about, owner, members, s_off, e_off, tasks, miles in projects:
@@ -192,16 +181,14 @@ def main(argv: list[str] | None = None, log=print) -> str:
 
     # 4. tasks given by leads and managers (some done, some late, one blocked)
     assigned = [
-        ("D-TL1", "D-E01", "Fix layout bug on Safari", "high", -2, 3, "done"),
-        ("D-TL1", "D-E02", "Add index on tickets.created_at", "medium", -1, 2, "open"),
-        ("D-TL1", "D-E03", "Write test plan for invoices", "medium", 4, 4, "in_progress"),
-        ("D-TL2", "D-E04", "Update Android SDK to latest", "medium", 2, 3, "blocked"),
-        ("D-TL2", "D-E05", "Fix crash on iOS 18 launch", "high", 1, 4, "in_progress"),
-        ("D-TL2", "D-E06", "Rotate staging certificates", "high", -3, 2, "open"),
-        ("D-MGR1", "D-TL1", "Plan Q1 hiring for web team", "medium", 9, 3, "open"),
-        ("D-MGR1", "D-TL2", "Share mobile release plan", "high", 3, 2, "in_progress"),
-        ("D-MGR2", "D-E08", "Collect feedback from sales team", "low", 7, 3, "open"),
-        ("D-MGR2", "D-E07", "Refresh brand colours in Figma", "low", -6, 5, "done"),
+        ("TL", "E1", "Fix 500 error on order history page", "high", -2, 3, "open"),
+        ("TL", "E2", "Update product card to new design", "medium", -1, 2, "done"),
+        ("TL", "E3", "Add retries to payment webhook", "high", 2, 4, "in_progress"),
+        ("TL", "E4", "Test coupon codes on checkout", "medium", 3, 3, "blocked"),
+        ("TL", "E1", "Write API docs for order tracking", "low", 7, 3, "open"),
+        ("MGR", "TL", "Prepare Acme sprint 4 demo", "high", 4, 4, "in_progress"),
+        ("MGR", "TL", "Plan Q1 hiring for the web team", "medium", 12, 3, "open"),
+        ("HR", "MGR", "Submit Q4 appraisal ratings", "high", 6, 2, "open"),
     ]
     for by, to, title, pri, due, est, status_ in assigned:
         t = call(uid[by], "POST", "/api/delegation", {"assignee_id": uid[to], "title": title, "priority": pri, "estimate_hours": est,
@@ -211,19 +198,15 @@ def main(argv: list[str] | None = None, log=print) -> str:
             db.tasks.update_one({"_id": tid}, {"$set": {"due_date": str(workday(today + timedelta(days=due), -1))}})
         if tid and status_ != "open":
             call(uid[to], "PATCH", f"/api/tasks/{tid}", {"status": status_, "note": "Waiting for the new SDK download link" if status_ == "blocked" else None})
-    for title, pri, due in [("Review December leave report", "medium", 1), ("Plan new-joiner induction for January", "high", 5),
-                            ("Update holiday list for next year", "low", 8)]:
-        call(uid["D-MGR2"], "POST", "/api/delegation", {"assignee_id": uid["D-E08"], "title": title, "priority": pri,
-                                                        "due_date": str(workday(today + timedelta(days=due))), "force": True})
-    for emp, title, due in [("D-E01", "Read the design system notes", 2), ("D-E02", "Prepare demo for Friday", 1),
-                            ("D-E04", "Book cab for team outing", 3), ("D-E05", "Renew Apple developer account", 6)]:
+    for emp, title, due in [("E1", "Complete POSH training", 3), ("E2", "Share design review notes", 1),
+                            ("E3", "Renew AWS certification", 20), ("E4", "Update test data sheet", 2)]:
         call(uid[emp], "POST", "/api/tasks", {"title": title, "due_date": str(workday(today + timedelta(days=due)))})
 
     # 5. leave: approved, waiting and declined
-    leaves = [("D-E01", "casual", 10, 11, "Family function", True), ("D-E03", "sick", -7, -6, "Fever", True),
-              ("D-E04", "earned", 14, 18, "Trip to Kerala", None), ("D-E05", "wfh", 2, 2, "Plumber visit at home", True),
-              ("D-E06", "casual", 6, 6, "Bank work", False), ("D-E08", "earned", 20, 22, "Sister's wedding", None),
-              ("D-E02", "sick", -12, -12, "Dentist", True)]
+    leaves = [("E1", "casual", 9, 10, "Family function in Madurai", None), ("E2", "sick", -6, -5, "Viral fever", True),
+              ("E3", "earned", 16, 20, "Trip to Kerala", True), ("E4", "wfh", 2, 2, "Internet installation at home", None),
+              ("E2", "casual", 4, 4, "Personal work", False), ("TL", "earned", 23, 24, "Sister's wedding", None),
+              ("E1", "sick", -12, -12, "Dental appointment", True)]
     for emp, kind, a, b, why, decision in leaves:
         s, e = workday(today + timedelta(days=a)), workday(today + timedelta(days=b))
         if e < s:
@@ -232,7 +215,7 @@ def main(argv: list[str] | None = None, log=print) -> str:
         lid = lv and (lv.get("id") or lv.get("leave", {}).get("id"))
         if lid and decision is not None:
             doc = db.leaves.find_one({"_id": lid}) or {}
-            approver = doc.get("approver_id") or uid["D-MGR1"]
+            approver = doc.get("approver_id") or uid["MGR"]
             call(approver, "POST", f"/api/leaves/{lid}/decide", {"approve": decision, "note": "" if decision else "Release week, please move it"})
 
     # 6. timesheets: last 3 weeks submitted (2 approved), this week in progress
@@ -240,7 +223,7 @@ def main(argv: list[str] | None = None, log=print) -> str:
     for p in db.projects.find({"demo": True}):
         for m in p.get("member_ids", p.get("members", [])):
             proj_by_emp.setdefault(m, p["_id"])
-    for emp in ("D-E01", "D-E02", "D-E03", "D-E04", "D-E05", "D-E06", "D-E07", "D-E08"):
+    for emp in ("E1", "E2", "E3", "E4", "TL"):
         u = uid[emp]
         for w in (3, 2, 1, 0):
             start = monday - timedelta(weeks=w)
@@ -259,17 +242,17 @@ def main(argv: list[str] | None = None, log=print) -> str:
                     call(me.get("team_lead_id") or me.get("manager_id"), "POST", f"/api/timesheets/{sheet['_id']}/decide", {"approve": True})
 
     # 7. meetings (organised by sample people, no video link, nothing sent anywhere)
-    for org, req, title, off, at, mins in [("D-MGR1", ["D-TL1", "D-TL2"], "Weekly engineering sync", 1, "10:00", 30),
-                                           ("D-TL1", ["D-E01", "D-E02", "D-E03"], "Customer Portal sprint planning", 4, "11:00", 60),
-                                           ("D-TL2", ["D-E04", "D-E05", "D-E06"], "Mobile stand-up", 1, "09:30", 15),
-                                           ("D-MGR2", ["D-E07", "D-E08"], "Onboarding research review", 6, "15:00", 45)]:
+    for org, req, title, off, at, mins in [("MGR", ["TL"], "Weekly engineering sync", 1, "10:00", 30),
+                                           ("TL", ["E1", "E2", "E3", "E4"], "Acme sprint planning", 2, "11:00", 60),
+                                           ("TL", ["E1", "E3", "E4"], "FinCorp design review", 5, "15:00", 45),
+                                           ("MGR", ["TL", "E1", "E2", "E3", "E4"], "Monthly town hall", 8, "16:00", 30)]:
         d = workday(today + timedelta(days=off))
         call(uid[org], "POST", "/api/meetings", {"title": title, "required": [uid[r] for r in req], "date": str(d), "start": at,
                                                  "duration": mins, "add_meet": False, "video": "none", "force": True})
 
     uid.pop("HR", None)
     print(f"Added {len(uid)} sample people with projects, tasks, leave, timesheets and meetings.")
-    print(f"Sample sign-ins (password for all: {DEMO_PASSWORD}): D-MGR1 = manager, D-TL1 = team lead, D-E01 = employee.")
+    print(f"Sign-ins (first password for all: {DEMO_PASSWORD}, each must change it): EMP101 manager, EMP102 team lead, EMP103-EMP106 employees.")
     print("To remove it all later: backend\\.venv\\Scripts\\python backend\\scripts\\demo_data.py --remove")
     if problems:
         print(f"\n{len(problems)} items were skipped:")

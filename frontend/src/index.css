@@ -72,3 +72,30 @@ body {
 @media (pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: max(16px, 1em); }
 }
+
+/* Motion: a short page entrance, cards that lift on hover, rows that appear in turn, a soft press. */
+@keyframes cos-fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes cos-pop { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes cos-shimmer { to { background-position: -200% 0; } }
+.page-enter { animation: cos-fade-up .32s cubic-bezier(.2,.7,.2,1) both; }
+.page-enter > * > * { animation: cos-fade-up .38s cubic-bezier(.2,.7,.2,1) both; }
+.page-enter > * > *:nth-child(2) { animation-delay: .04s; }
+.page-enter > * > *:nth-child(3) { animation-delay: .08s; }
+.page-enter > * > *:nth-child(4) { animation-delay: .12s; }
+.page-enter > * > *:nth-child(n+5) { animation-delay: .16s; }
+.page-enter [class*="rounded-xl"][class*="border"], .page-enter [class*="rounded-2xl"][class*="border"] {
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.page-enter [class*="rounded-xl"][class*="border"]:hover, .page-enter [class*="rounded-2xl"][class*="border"]:hover {
+  transform: translateY(-2px); box-shadow: 0 8px 24px -12px rgb(15 23 42 / .25);
+}
+.page-enter tbody tr { animation: cos-fade-up .3s ease both; }
+.page-enter tbody tr:nth-child(2) { animation-delay: .03s; } .page-enter tbody tr:nth-child(3) { animation-delay: .06s; }
+.page-enter tbody tr:nth-child(4) { animation-delay: .09s; } .page-enter tbody tr:nth-child(n+5) { animation-delay: .12s; }
+button, a { transition: transform .12s ease, background-color .15s ease, color .15s ease, box-shadow .15s ease; }
+button:active:not(:disabled) { transform: scale(.97); }
+[role="dialog"] { animation: cos-pop .2s ease both; }
+.animate-pulse { background: linear-gradient(90deg, rgb(148 163 184 / .15) 25%, rgb(148 163 184 / .3) 37%, rgb(148 163 184 / .15) 63%); background-size: 400% 100%; animation: cos-shimmer 1.4s ease infinite; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
