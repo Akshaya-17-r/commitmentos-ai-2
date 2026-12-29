@@ -95,7 +95,7 @@ def analyse_pending(user: dict) -> dict:
         except ai.AIError as err:
             db.emails.update_one({"_id": e["_id"]}, {"$set": {"status": "failed", "ai_error": str(err)}, "$inc": {"ai_attempts": 1}})
             out["error"] = str(err)
-            if "API key" in str(err) or "no model" in str(err) or "usage limit" in str(err):
+            if "API key" in str(err) or "no model" in str(err) or "usage limit" in str(err) or "free limit" in str(err) or "busy" in str(err):
                 break  # the same problem would repeat for every email
             continue
         created = 0

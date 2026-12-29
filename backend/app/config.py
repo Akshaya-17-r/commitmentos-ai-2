@@ -136,12 +136,19 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen3:8b"
     # With AI_PROVIDER=ollama: use Gemini when Ollama isn't running (only if GEMINI_API_KEY is set).
     ai_fallback_to_gemini: bool = True
+    # More Gemini models to try when the first one is busy or out of free quota (each has its own allowance).
+    gemini_fallback_models: str = "gemini-2.5-flash-lite,gemini-2.0-flash,gemini-2.0-flash-lite"
+    # Free backups used when Gemini is busy or over its limit (keys from console.groq.com and openrouter.ai).
+    groq_api_key: str = ""
+    groq_models: str = "llama-3.3-70b-versatile,llama-3.1-8b-instant"
+    openrouter_api_key: str = ""
+    openrouter_models: str = "meta-llama/llama-3.3-70b-instruct:free,google/gemma-3-27b-it:free"
 
     @property
     def ai_configured(self) -> bool:
         if self.ai_provider.lower() == "ollama":
             return True  # checked when used; the Integrations page shows if Ollama is running
-        return bool(self.gemini_api_key)
+        return bool(self.gemini_api_key or self.groq_api_key or self.openrouter_api_key)
 
 
 @lru_cache

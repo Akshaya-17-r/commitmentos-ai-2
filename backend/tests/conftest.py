@@ -59,3 +59,12 @@ def org(client):
     add("other", employee_id="E099", name="Outside Person", email="out@corp.example.com", role="employee", department="Sales", designation="Executive")
     post(client, "/api/auth/logout")
     return ids, temps
+
+
+@pytest.fixture(autouse=True)
+def _fresh_ai_cooldowns():
+    """Each test starts with no AI provider marked busy by an earlier test."""
+    from app import ai
+    ai._cooldown.clear()
+    yield
+    ai._cooldown.clear()

@@ -17,6 +17,9 @@ from .config import get_settings
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 transport: httpx.BaseTransport | None = None  # tests replace this (Gemini)
 ollama_transport: httpx.BaseTransport | None = None  # tests replace this (Ollama)
+openai_transport: httpx.BaseTransport | None = None  # tests replace this (Groq / OpenRouter)
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
+OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 KINDS = ("task", "meeting", "deadline", "follow_up", "review", "leave")
 PRIORITIES = ("low", "medium", "high")
@@ -95,8 +98,9 @@ def _provider() -> str:
     return get_settings().ai_provider.strip().lower()
 
 
-def _gemini_json(prompt: str, schema: dict, timeout: float) -> dict:
+def _gemini_json(prompt: str, schema: dict, timeout: float, model: str | None = None) -> dict:
     s = get_settings()
+    model = model or s.gemini_model
     if not s.gemini_api_key:
         raise AIError("No GEMINI_API_KEY in backend/.env.")
     payload = {
@@ -105,11 +109,11 @@ def _gemini_json(prompt: str, schema: dict, timeout: float) -> dict:
     }
     try:
         with httpx.Client(timeout=timeout, transport=transport) as c:
-            r = c.post(API.format(model=s.gemini_model), json=payload, headers={"x-goog-api-key": s.gemini_api_key})
+            r = c.post(API.format(model=model), json=payload, headers={"x-goog-api-key": s.gemini_api_key})
     except httpx.HTTPError as e:
-        raise AIError("Couldn't reach Gemini. Check your internet connection.") from e
+        raise Busy("Couldn't reach Gemini. Check your internet connection.") from e
     if r.status_code != 200:
-        raise AIError(_reason(r, s.gemini_model))
+        raise _gemini_error(r, model)
     try:
         text = "".join(p.get("text", "") for p in r.json()["candidates"][0]["content"]["parts"])
         return json.loads(text)
@@ -149,36 +153,181 @@ def _ollama_json(prompt: str, schema: dict, timeout: float) -> dict:
         raise AIError("The local model gave an answer that couldn't be read. Please try again.") from e
 
 
-def generate_json(prompt: str, schema: dict, timeout: float = 60) -> dict:
-    """One AI call that must answer with JSON matching `schema`, using the configured provider."""
+class Busy(AIError):
+    """This provider or model is over its limit, overloaded or unreachable right now: try the next one."""
+
+
+def _gemini_error(r: httpx.Response, model: str) -> AIError:
+    msg = _reason(r, model)
+    return Busy(msg) if r.status_code in (404, 408, 429) or r.status_code >= 500 else AIError(msg)
+
+
+# Providers that just said "busy" are skipped for a while, so one slow service doesn't slow every request.
+_cooldown: dict[str, float] = {}
+
+
+def _cool(name: str, seconds: float) -> None:
+    import time
+    _cooldown[name] = time.monotonic() + seconds
+
+
+def _resting(name: str) -> bool:
+    import time
+    return _cooldown.get(name, 0) > time.monotonic()
+
+
+def _split(v: str) -> list[str]:
+    return [x.strip() for x in (v or "").split(",") if x.strip()]
+
+
+def _chain() -> list[tuple[str, str]]:
+    """(provider, model) pairs to try in order: local Ollama if chosen, every Gemini model, then free backups."""
     s = get_settings()
+    out: list[tuple[str, str]] = []
     if _provider() == "ollama":
+        out.append(("ollama", s.ollama_model))
+        if not s.ai_fallback_to_gemini:
+            return out
+    if s.gemini_api_key:
+        for m in dict.fromkeys([s.gemini_model, *_split(s.gemini_fallback_models)]):
+            out.append(("gemini", m))
+    if s.groq_api_key:
+        out += [("groq", m) for m in _split(s.groq_models)]
+    if s.openrouter_api_key:
+        out += [("openrouter", m) for m in _split(s.openrouter_models)]
+    return out
+
+
+def _run_chain(call) -> object:
+    """Try each provider/model with call(provider, model) until one answers."""
+    chain = _chain()
+    if not chain:
+        raise AIError("No AI is set up. Add GEMINI_API_KEY (or a free GROQ_API_KEY) in backend/.env.")
+    last: AIError | None = None
+    real: AIError | None = None  # a problem that isn't "busy", such as a rejected key
+    skip: set[str] = set()
+    ready = [c for c in chain if not _resting(f"{c[0]}:{c[1]}")] or chain  # if all are resting, try anyway
+    for prov, model in ready:
+        if prov in skip:
+            continue
         try:
+            return call(prov, model)
+        except (Busy, OllamaDown) as e:
+            _cool(f"{prov}:{model}", 120)
+            last = e
+        except AIError as e:  # e.g. a rejected key: every model of this provider would fail the same way
+            _cool(f"{prov}:{model}", 1800)
+            skip.add(prov)
+            last = real = e
+    if real is not None and (last is real or len(ready) == 1):
+        raise real
+    raise AIError(_all_busy(last))
+
+
+def _all_busy(last: AIError | None) -> str:
+    n = len(_chain())
+    if n > 1:
+        return f"All {n} AI options are busy or over their free limits right now. It will try again on the next check."
+    return str(last) if last else "The AI is not available right now."
+
+
+def _openai_compat(prov: str, model: str, messages: list[dict], timeout: float, json_mode: bool = False,
+                   tools: list[dict] | None = None) -> dict:
+    """Groq and OpenRouter use the OpenAI chat format."""
+    s = get_settings()
+    url, key = (GROQ_URL, s.groq_api_key) if prov == "groq" else (OPENROUTER_URL, s.openrouter_api_key)
+    body: dict = {"model": model, "messages": messages, "temperature": 0.1}
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    if tools:
+        body["tools"] = tools
+    headers = {"Authorization": f"Bearer {key}"}
+    if prov == "openrouter":
+        headers.update({"HTTP-Referer": s.app_url, "X-Title": "CommitmentOS"})
+    name = "Groq" if prov == "groq" else "OpenRouter"
+    try:
+        with httpx.Client(timeout=timeout, transport=openai_transport) as c:
+            r = c.post(url, json=body, headers=headers)
+    except httpx.HTTPError as e:
+        raise Busy(f"Couldn't reach {name}.") from e
+    if r.status_code in (401, 403):
+        raise AIError(f"{name} rejected the API key.")
+    if r.status_code in (404, 408, 413, 429) or r.status_code >= 500:
+        raise Busy(f"{name} is busy or over its limit ({r.status_code}).")
+    if r.status_code != 200:
+        raise AIError(f"{name} returned an error ({r.status_code}).")
+    try:
+        return r.json()["choices"][0]["message"]
+    except (KeyError, IndexError, ValueError) as e:
+        raise Busy(f"{name} gave an answer that couldn't be read.") from e
+
+
+def _openai_json(prov: str, model: str, prompt: str, schema: dict, timeout: float) -> dict:
+    sys_msg = ("Answer with one JSON object only, no other text. It must match this JSON Schema exactly "
+               "(same keys, types and allowed values):\n" + json.dumps(schema))
+    msg = _openai_compat(prov, model, [{"role": "system", "content": sys_msg}, {"role": "user", "content": prompt}], timeout, json_mode=True)
+    text = re.sub(r"(?s)<think>.*?</think>", "", msg.get("content") or "").strip()
+    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+    try:
+        out = json.loads(text)
+    except ValueError as e:
+        raise Busy("The backup AI gave an answer that couldn't be read.") from e
+    if not isinstance(out, dict):
+        raise Busy("The backup AI gave an answer in the wrong form.")
+    return out
+
+
+def generate_json(prompt: str, schema: dict, timeout: float = 60) -> dict:
+    """One AI call that must answer with JSON matching `schema`. Tries each configured provider in turn."""
+    def call(prov, model):
+        if prov == "ollama":
             return _ollama_json(prompt, schema, max(timeout, 180))
-        except OllamaDown:
-            if s.ai_fallback_to_gemini and s.gemini_api_key:
-                return _gemini_json(prompt, schema, timeout)
-            raise
-    return _gemini_json(prompt, schema, timeout)
+        if prov == "gemini":
+            return _gemini_json(prompt, schema, timeout, model)
+        return _openai_json(prov, model, prompt, schema, timeout)
+    return _run_chain(call)
 
 
 # ---- chat with tools (the assistant) -----------------------------------------
 
 def tool_chat(system: str, messages: list[dict], tools: list[dict], run_tool, max_steps: int = 6) -> tuple[str, list[str]]:
     """messages: [{"role": "user"|"assistant", "text": ...}]. tools: Gemini-style declarations.
-    run_tool(name, args) -> dict. Returns (reply, tool names used)."""
-    s = get_settings()
-    if _provider() == "ollama":
-        try:
+    run_tool(name, args) -> dict. Returns (reply, tool names used). Tries each configured provider in turn."""
+    def call(prov, model):
+        if prov == "ollama":
             return _ollama_tool_chat(system, messages, tools, run_tool, max_steps)
-        except OllamaDown:
-            if not (s.ai_fallback_to_gemini and s.gemini_api_key):
-                raise
-    return _gemini_tool_chat(system, messages, tools, run_tool, max_steps)
+        if prov == "gemini":
+            return _gemini_tool_chat(system, messages, tools, run_tool, max_steps, model)
+        return _openai_tool_chat(prov, model, system, messages, tools, run_tool, max_steps)
+    return _run_chain(call)
 
 
-def _gemini_tool_chat(system, messages, tools, run_tool, max_steps):
+def _openai_tool_chat(prov, model, system, messages, tools, run_tool, max_steps):
+    msgs = [{"role": "system", "content": system}] + [{"role": m["role"], "content": m["text"]} for m in messages]
+    otools = [{"type": "function", "function": {"name": t["name"], "description": t["description"],
+                                                "parameters": t.get("parameters") or {"type": "object", "properties": {}}}} for t in tools]
+    used: list[str] = []
+    for _ in range(max_steps):
+        msg = _openai_compat(prov, model, msgs, 60, tools=otools)
+        calls = msg.get("tool_calls") or []
+        if not calls:
+            return re.sub(r"(?s)<think>.*?</think>", "", msg.get("content") or "").strip(), used
+        msgs.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
+        for call in calls:
+            fn = call.get("function", {})
+            try:
+                args = json.loads(fn.get("arguments") or "{}")
+            except ValueError:
+                args = {}
+            used.append(fn.get("name", ""))
+            msgs.append({"role": "tool", "tool_call_id": call.get("id", ""),
+                         "content": json.dumps(run_tool(fn.get("name", ""), args if isinstance(args, dict) else {}), default=str)})
+    return "That took too many steps. Try asking something more specific.", used
+
+
+def _gemini_tool_chat(system, messages, tools, run_tool, max_steps, model=None):
     s = get_settings()
+    model = model or s.gemini_model
     if not s.gemini_api_key:
         raise AIError("No GEMINI_API_KEY in backend/.env.")
     contents = [{"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["text"]}]} for m in messages]
@@ -188,11 +337,11 @@ def _gemini_tool_chat(system, messages, tools, run_tool, max_steps):
                    "tools": [{"functionDeclarations": tools}], "generationConfig": {"temperature": 0.2}}
         try:
             with httpx.Client(timeout=60, transport=transport) as c:
-                r = c.post(API.format(model=s.gemini_model), json=payload, headers={"x-goog-api-key": s.gemini_api_key})
+                r = c.post(API.format(model=model), json=payload, headers={"x-goog-api-key": s.gemini_api_key})
         except httpx.HTTPError as e:
-            raise AIError("Couldn't reach Gemini. Check your internet connection.") from e
+            raise Busy("Couldn't reach Gemini. Check your internet connection.") from e
         if r.status_code != 200:
-            raise AIError(_reason(r, s.gemini_model))
+            raise _gemini_error(r, model)
         try:
             content = r.json()["candidates"][0]["content"]
         except (KeyError, IndexError, ValueError) as e:
@@ -238,7 +387,9 @@ def status() -> dict:
     """What the Integrations page shows about AI."""
     s = get_settings()
     out = {"provider": _provider(), "gemini_key": bool(s.gemini_api_key), "gemini_model": s.gemini_model,
-           "ollama_url": s.ollama_url, "ollama_model": s.ollama_model, "fallback": s.ai_fallback_to_gemini}
+           "ollama_url": s.ollama_url, "ollama_model": s.ollama_model, "fallback": s.ai_fallback_to_gemini,
+           "groq_key": bool(s.groq_api_key), "openrouter_key": bool(s.openrouter_api_key),
+           "chain": [f"{p}:{m}" for p, m in _chain()], "resting": [k for k in list(_cooldown) if _resting(k)]}
     if _provider() == "ollama":
         try:
             with httpx.Client(timeout=4, transport=ollama_transport) as c:
@@ -261,7 +412,7 @@ def _reason(r: httpx.Response, model: str) -> str:
     if r.status_code == 404:
         return f"Gemini has no model called '{model}'. Set GEMINI_MODEL in backend/.env to a current Flash model."
     if r.status_code == 429:
-        return "Gemini's usage limit was reached. Emails will be analysed on a later check."
+        return f"Gemini's free limit for {model} was reached for now."
     return f"Gemini returned an error ({r.status_code}{': ' + msg[:150] if msg else ''})."
 
 
