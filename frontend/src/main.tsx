@@ -15,8 +15,7 @@ import { ActivityPage, ProfilePage, TeamPage } from "@/pages/Other";
 import TasksPage from "@/pages/Tasks";
 import EmailPage from "@/pages/Email";
 import CalendarPage from "@/pages/Calendar";
-import LeavePage from "@/pages/Leave";
-import HolidaysPage from "@/pages/Holidays";
+import TimeOffPage from "./pages/TimeOff";
 import ImportPage from "@/pages/Import";
 import DelegatePage from "@/pages/Delegate";
 import MeetingsPage from "@/pages/Meetings";
@@ -78,8 +77,8 @@ createRoot(document.getElementById("root")!).render(
               <Route path="tasks" element={<TasksPage />} />
               <Route path="email" element={<EmailPage />} />
               <Route path="calendar" element={<CalendarPage />} />
-              <Route path="leave" element={<LeavePage />} />
-              <Route path="holidays" element={<HolidaysPage />} />
+              <Route path="leave" element={<TimeOffPage />} />
+              <Route path="holidays" element={<Navigate to="/leave?tab=holidays" replace />} />
               <Route path="profile" element={<ProfilePage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />

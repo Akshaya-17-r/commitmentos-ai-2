@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None, log=print) -> str:
                     (date(today.year + 1, 1, 15), "Pongal"), (date(today.year + 1, 1, 26), "Republic Day"),
                     (date(today.year + 1, 4, 14), "Tamil New Year"), (date(today.year + 1, 5, 1), "May Day"),
                     (date(today.year + 1, 8, 15), "Independence Day"), (date(today.year + 1, 10, 2), "Gandhi Jayanti")]:
-        if d >= today - timedelta(days=1) and not db.holidays.find_one({"date": d.isoformat()}):
+        if not db.holidays.find_one({"date": d.isoformat()}):
             res = call(hr["_id"], "POST", "/api/holidays", {"date": str(d), "name": name}, ok=(200, 201, 409, 422))
             if res and res.get("id"):
                 db.holidays.update_one({"_id": res["id"]}, {"$set": {"source": "demo"}})

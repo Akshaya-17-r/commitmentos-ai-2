@@ -102,12 +102,14 @@ function Hero({ d }: { d: Base }) {
           <div className="mt-0.5 text-sm text-fg">{fmtDateTime(d.me.last_login_at)}</div>
         </div>
       </div>
-      <div className="border-t px-5 py-3 sm:px-6">
-        <div className="mb-1.5 text-xs font-medium text-muted">What you can do here</div>
-        <ul className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+      <details className="group border-t px-5 py-2.5 sm:px-6">
+        <summary className="cursor-pointer list-none text-xs font-medium text-muted hover:text-fg [&::-webkit-details-marker]:hidden">
+          What you can do here <span className="inline-block transition-transform group-open:rotate-90">›</span>
+        </summary>
+        <ul className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
           {d.capabilities.map((c) => <li key={c} className="flex gap-2"><CheckCircle2 className="mt-0.5 size-4 shrink-0" style={{ color: "var(--role)" }} />{c}</li>)}
         </ul>
-      </div>
+      </details>
     </Card>
   );
 }

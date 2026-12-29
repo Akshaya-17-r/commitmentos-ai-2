@@ -99,3 +99,5 @@ button:active:not(:disabled) { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+.nav-link { transition: background-color .15s ease, color .15s ease; }
+.nav-link.active { box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-primary) 18%, transparent); }
