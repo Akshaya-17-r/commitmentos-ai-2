@@ -6,7 +6,7 @@ import { get, post } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { TwoFactorSetup, TwoFactorStep } from "@/components/Security";
 import type { User } from "@/lib/types";
-import { Button, Card, ErrorText, Field, Input } from "@/components/ui";
+import { Button, ErrorText, Field, Input } from "@/components/ui";
 
 function useServerProblem() {
   // The website often opens a few seconds before the API has started (start.bat opens both at once),
@@ -36,22 +36,50 @@ function useServerProblem() {
   return problem;
 }
 
+const LEDGER = [
+  { from: "Email", text: "Send the Acme invoice by Friday" },
+  { from: "Slack", text: "Review Rahul's payment PR today" },
+  { from: "Jira", text: "COM-96 · OTP login for FinCorp" },
+  { from: "Meeting", text: "Share sprint notes after stand-up" },
+];
+
 function AuthFrame({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
   const problem = useServerProblem();
   return (
-    <div className="flex min-h-full items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="mb-6 flex items-center gap-3">
-          <img src="/favicon.svg" alt="" className="size-10" />
-          <div><div className="text-lg font-semibold">CommitmentOS AI</div><div className="text-sm text-muted">Your workplace, tracked in one place</div></div>
+    <div className="grid min-h-full lg:grid-cols-[1.05fr_1fr]">
+      <aside className="auth-panel relative hidden overflow-hidden p-10 text-white lg:flex lg:flex-col">
+        <div className="flex items-center gap-3">
+          <img src="/favicon.svg" alt="" className="size-9" />
+          <div className="text-lg font-semibold">CommitmentOS</div>
         </div>
-        <Card className="p-6 sm:p-8">
-          <h1 className="text-xl font-semibold">{title}</h1>
+        <div className="my-auto max-w-md">
+          <h2 className="text-[2.1rem] font-semibold leading-[1.15]">Every promise your team makes, in one place.</h2>
+          <p className="mt-3 text-white/70">Requests from email, Slack, Jira and meetings become tasks with owners and dates, so nothing slips and no one is overbooked.</p>
+          <ul className="mt-8 space-y-2.5" aria-hidden="true">
+            {LEDGER.map((l, i) => (
+              <li key={l.text} className="ledger-row flex items-center gap-3 rounded-xl bg-white/[0.07] px-4 py-3 ring-1 ring-white/10 backdrop-blur"
+                style={{ animationDelay: `${i * 1.1}s` }}>
+                <span className="ledger-box size-4 shrink-0 rounded border-2" style={{ animationDelay: `${i * 1.1 + 0.6}s` }} />
+                <span className="ledger-text flex-1 truncate text-sm" style={{ animationDelay: `${i * 1.1 + 0.6}s` }}>{l.text}</span>
+                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/80">{l.from}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="text-xs text-white/50">Your data stays in your organisation. Managers see free/busy only.</div>
+      </aside>
+      <main className="flex items-center justify-center px-4 py-10 sm:px-8">
+        <div className="w-full max-w-sm">
+          <div className="mb-8 flex items-center gap-3 lg:hidden">
+            <img src="/favicon.svg" alt="" className="size-9" />
+            <div><div className="font-semibold">CommitmentOS</div><div className="text-xs text-muted">Your workplace, tracked in one place</div></div>
+          </div>
+          <h1 className="text-2xl font-semibold">{title}</h1>
           <p className="mt-1 text-sm text-muted">{subtitle}</p>
           {problem && <div className="mt-4"><ErrorText>{problem}</ErrorText></div>}
-          <div className="mt-6">{children}</div>
-        </Card>
-      </div>
+          <div className="page-enter mt-6">{children}</div>
+        </div>
+      </main>
     </div>
   );
 }
