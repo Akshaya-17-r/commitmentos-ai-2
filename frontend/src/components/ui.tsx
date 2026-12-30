@@ -30,9 +30,9 @@ export const Card = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) 
   <div className={cn("rounded-[var(--radius-card)] border bg-surface shadow-[0_1px_2px_rgba(16,24,40,0.04)]", className)} {...p} />
 );
 export const CardHeader = ({ title, description, action, icon: Icon }: { title: React.ReactNode; description?: React.ReactNode; action?: React.ReactNode; icon?: LucideIcon }) => (
-  <div className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-3 sm:px-5">
+  <div className="flex flex-wrap items-start justify-between gap-3 border-b px-4 py-2.5 sm:px-5">
     <div className="flex min-w-[min(12rem,100%)] flex-1 items-start gap-3">
-      {Icon && <div className="mt-0.5 rounded-lg bg-primary-soft p-1.5 text-primary ring-1 ring-primary/10"><Icon className="size-4" /></div>}
+      {Icon && <div className="sec-chip mt-0.5 rounded-lg p-1.5"><Icon className="size-4" /></div>}
       <div className="min-w-0"><h3 className="font-semibold leading-tight">{title}</h3>{description && <p className="mt-0.5 text-sm text-muted">{description}</p>}</div>
     </div>
     {action}
@@ -116,7 +116,7 @@ export function Stat({ label, value, icon: Icon, tone = "primary", hint }: { lab
   return (
     <Card className="group p-4">
       <div className="flex items-center justify-between gap-2"><span className="text-sm text-muted">{label}</span>
-        <span className={cn("rounded-lg p-1.5 transition-transform group-hover:scale-110", tones[tone])}><Icon className="size-4" /></span></div>
+        <span className={cn("rounded-lg p-1.5 transition-transform group-hover:scale-110", tone === "primary" ? "sec-chip" : tones[tone])}><Icon className="size-4" /></span></div>
       <div className="stat-value mt-1.5 text-2xl font-semibold tracking-tight">{typeof value === "number" ? <CountUp value={value} /> : value}</div>
       {hint && <div className="mt-0.5 text-xs text-muted">{hint}</div>}
     </Card>
@@ -138,8 +138,8 @@ export const Spinner = () => (
   </div>
 );
 export const PageHeader = ({ title, description, action }: { title: string; description?: string; action?: React.ReactNode }) => (
-  <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-    <div><h1 className="text-[1.45rem] font-semibold leading-tight">{title}</h1>{description && <p className="mt-1 text-sm text-muted">{description}</p>}</div>
+  <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div><h1 className="page-title text-[1.5rem] font-bold leading-tight tracking-tight">{title}</h1>{description && <p className="mt-1 text-sm text-muted">{description}</p>}</div>
     {action}
   </div>
 );

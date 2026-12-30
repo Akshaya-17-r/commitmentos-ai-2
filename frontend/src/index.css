@@ -4,13 +4,13 @@
 
 @theme {
   --font-sans: "Manrope Variable", "Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --color-bg: oklch(0.975 0.006 265);
+  --color-bg: oklch(0.982 0.006 260);
   --color-surface: oklch(1 0 0);
   --color-surface-2: oklch(0.97 0.005 260);
   --color-border: oklch(0.91 0.008 260);
   --color-fg: oklch(0.22 0.02 265);
   --color-muted: oklch(0.52 0.02 262);
-  --color-primary: oklch(0.49 0.2 272);
+  --color-primary: oklch(0.52 0.22 272);
   --color-primary-fg: oklch(0.99 0 0);
   --color-primary-soft: oklch(0.95 0.03 274);
   --color-success: oklch(0.56 0.14 155);
@@ -79,20 +79,6 @@ body {
 @keyframes cos-pop { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes cos-shimmer { to { background-position: -200% 0; } }
 .page-enter { animation: cos-fade-up .32s cubic-bezier(.2,.7,.2,1) both; }
-.page-enter > * > * { animation: cos-fade-up .38s cubic-bezier(.2,.7,.2,1) both; }
-.page-enter > * > *:nth-child(2) { animation-delay: .04s; }
-.page-enter > * > *:nth-child(3) { animation-delay: .08s; }
-.page-enter > * > *:nth-child(4) { animation-delay: .12s; }
-.page-enter > * > *:nth-child(n+5) { animation-delay: .16s; }
-.page-enter [class*="rounded-xl"][class*="border"], .page-enter [class*="rounded-2xl"][class*="border"] {
-  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
-}
-.page-enter [class*="rounded-xl"][class*="border"]:hover, .page-enter [class*="rounded-2xl"][class*="border"]:hover {
-  transform: translateY(-2px); box-shadow: 0 8px 24px -12px rgb(15 23 42 / .25);
-}
-.page-enter tbody tr { animation: cos-fade-up .3s ease both; }
-.page-enter tbody tr:nth-child(2) { animation-delay: .03s; } .page-enter tbody tr:nth-child(3) { animation-delay: .06s; }
-.page-enter tbody tr:nth-child(4) { animation-delay: .09s; } .page-enter tbody tr:nth-child(n+5) { animation-delay: .12s; }
 button, a { transition: transform .12s ease, background-color .15s ease, color .15s ease, box-shadow .15s ease; }
 button:active:not(:disabled) { transform: scale(.97); }
 [role="dialog"] { animation: cos-pop .2s ease both; }
@@ -119,3 +105,58 @@ h1, h2, h3 { letter-spacing: -0.02em; }
   radial-gradient(60rem 30rem at 0% 0%, color-mix(in oklch, var(--color-primary) 28%, transparent), transparent 60%),
   radial-gradient(40rem 30rem at 100% 100%, color-mix(in oklch, var(--color-success) 18%, transparent), transparent 60%),
   oklch(0.22 0.04 272); }
+
+/* Colour by section: every sidebar group has its own hue, carried into that section's pages
+   (menu chip, card icons, a soft glow behind the page). Colour tells you where you are. */
+[data-sec="home"]     { --h: 272; }
+[data-sec="work"]     { --h: 250; }
+[data-sec="time"]     { --h: 185; }
+[data-sec="schedule"] { --h: 62; }
+[data-sec="insights"] { --h: 305; }
+[data-sec="people"]   { --h: 355; }
+[data-sec="admin"]    { --h: 240; --c: 0.04; }
+[data-sec] {
+  --sec: oklch(0.56 var(--c, 0.17) var(--h));
+  --sec-soft: oklch(0.955 calc(var(--c, 0.17) * 0.3) var(--h));
+  --sec-ring: oklch(0.85 calc(var(--c, 0.17) * 0.5) var(--h));
+}
+.dark [data-sec] { --sec: oklch(0.74 var(--c, 0.14) var(--h)); --sec-soft: oklch(0.3 calc(var(--c, 0.14) * 0.5) var(--h)); --sec-ring: oklch(0.4 0.06 var(--h)); }
+
+.sec-chip { background: var(--sec-soft, var(--color-primary-soft)); color: var(--sec, var(--color-primary)); box-shadow: inset 0 0 0 1px var(--sec-ring, transparent); }
+
+.nav-chip {
+  display: inline-flex; align-items: center; justify-content: center; width: 1.6rem; height: 1.6rem; border-radius: .5rem;
+  color: var(--sec); background: transparent; transition: background-color .18s ease, transform .18s ease, color .18s ease;
+}
+.nav-link:hover { background: color-mix(in oklch, var(--sec-soft) 60%, transparent); }
+.nav-link:hover .nav-chip { background: var(--sec-soft); transform: rotate(-6deg) scale(1.06); }
+.nav-link.is-active { background: var(--sec-soft); color: color-mix(in oklch, var(--sec) 80%, var(--color-fg)); }
+.nav-link.is-active .nav-chip { background: var(--sec); color: white; box-shadow: 0 4px 10px -4px var(--sec); }
+
+/* The page canvas carries a faint wash of its section's colour, which glides when you change section. */
+.sec-canvas {
+  background:
+    radial-gradient(60rem 22rem at 85% -6rem, color-mix(in oklch, var(--sec-soft) 85%, transparent), transparent 70%),
+    radial-gradient(40rem 18rem at 0% -4rem, color-mix(in oklch, var(--sec-soft) 50%, transparent), transparent 70%);
+  background-attachment: local;
+  transition: background .5s ease;
+}
+.page-title { color: color-mix(in oklch, var(--sec, var(--color-fg)) 22%, var(--color-fg)); }
+
+/* Stats: the icon picks up the section colour and the number counts up when it changes. */
+.stat-value { font-variant-numeric: tabular-nums; }
+
+/* Cards: a quiet lift only where they're clickable. */
+a > [class*="rounded-[var(--radius-card)]"], button > [class*="rounded-[var(--radius-card)]"], [class*="rounded-[var(--radius-card)]"].group {
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+a:hover > [class*="rounded-[var(--radius-card)]"], [class*="rounded-[var(--radius-card)]"].group:hover {
+  transform: translateY(-2px); box-shadow: 0 10px 24px -14px color-mix(in oklch, var(--sec, black) 55%, transparent);
+}
+/* Primary buttons: a soft colour lift on hover. */
+.bg-primary:not(:disabled):hover { box-shadow: 0 6px 16px -8px var(--color-primary); }
+/* Progress bars fill in when they appear. */
+@keyframes cos-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+[role="progressbar"] > div, .progress-fill { transform-origin: left; animation: cos-grow .7s cubic-bezier(.2,.7,.2,1) both; }
+/* Toasts slide in. */
+[data-sonner-toast] { transition: transform .3s cubic-bezier(.2,.7,.2,1), opacity .3s ease !important; }

@@ -12,45 +12,51 @@ import type { Notification } from "@/lib/types";
 import { Avatar, RoleBadge } from "./ui";
 
 type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean; roles?: Role[]; badge?: "approvals" };
-type NavGroup = { label?: string; items: NavItem[] };
+type NavGroup = { label?: string; sec: string; items: NavItem[] };
 const LEADS: Role[] = ["team_lead", "manager", "hr"];
 
 // One menu for everyone, grouped by what people are doing; each role sees only the pages it can use.
 const GROUPS: NavGroup[] = [
-  { items: [
+  { sec: "home", items: [
     { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
     { to: "/assistant", label: "Assistant", icon: Sparkles },
   ] },
-  { label: "Work", items: [
+  { label: "Work", sec: "work", items: [
     { to: "/tasks", label: "My tasks", icon: CalendarCheck },
     { to: "/projects", label: "Projects", icon: FolderKanban },
     { to: "/delegate", label: "Delegate", icon: ClipboardList, roles: LEADS },
     { to: "/jira", label: "Jira", icon: KanbanSquare, roles: LEADS },
   ] },
-  { label: "Time", items: [
+  { label: "Time", sec: "time", items: [
     { to: "/timesheets", label: "Timesheets", icon: Clock },
     { to: "/leave", label: "Leave & holidays", icon: TreePalm },
     { to: "/approvals", label: "Approvals", icon: Inbox, roles: LEADS, badge: "approvals" },
   ] },
-  { label: "Schedule", items: [
+  { label: "Schedule", sec: "schedule", items: [
     { to: "/calendar", label: "Calendar", icon: CalendarDays },
     { to: "/meetings", label: "Meetings", icon: CalendarClock },
     { to: "/email", label: "Email", icon: Mail },
   ] },
-  { label: "Insights", items: [
+  { label: "Insights", sec: "insights", items: [
     { to: "/planning", label: "Planning", icon: Gauge },
     { to: "/reports", label: "Reports", icon: BarChart3 },
   ] },
-  { label: "People", items: [
+  { label: "People", sec: "people", items: [
     { to: "/team", label: "My team", icon: Users, roles: ["employee", "team_lead", "manager"] },
     { to: "/employees", label: "Employees", icon: UserCog, roles: ["hr"] },
   ] },
-  { label: "Admin", items: [
+  { label: "Admin", sec: "admin", items: [
     { to: "/import", label: "Import from Excel", icon: FileSpreadsheet, roles: ["hr"] },
     { to: "/integrations", label: "Integrations", icon: Plug, roles: ["hr"] },
     { to: "/activity", label: "Sign-in activity", icon: History, roles: ["hr"] },
   ] },
 ];
+
+// Which colour section a page belongs to (each sidebar group has its own colour).
+function sectionOf(path: string): string {
+  for (const g of GROUPS) for (const i of g.items) if (i.end ? path === i.to : path === i.to || path.startsWith(i.to + "/")) return g.sec;
+  return path.startsWith("/profile") ? "admin" : "home";
+}
 
 function navFor(role: Role): NavGroup[] {
   return GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.roles || i.roles.includes(role)) })).filter((g) => g.items.length);
@@ -129,14 +135,14 @@ export default function AppShell() {
       </div>
       <nav className="flex-1 overflow-y-auto px-3 pb-4" aria-label="Main">
         {navFor(user.role).map((g, gi) => (
-          <div key={gi} className={cn(gi > 0 && "mt-4")}>
+          <div key={gi} data-sec={g.sec} className={cn(gi > 0 && "mt-3.5")}>
             {g.label && <div className="px-2.5 pb-1 text-[11px] font-medium text-muted/80">{tr(g.label)}</div>}
             <div className="space-y-0.5">
               {g.items.map((it) => (
                 <NavLink key={it.to} to={it.to} end={it.end}
-                  className={({ isActive }) => cn("nav-link group relative flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm",
-                    isActive ? "bg-primary-soft font-medium text-primary" : "text-fg/75 hover:bg-surface-2 hover:text-fg")}>
-                  <it.icon className="size-4 shrink-0 transition-transform group-hover:scale-110" />
+                  className={({ isActive }) => cn("nav-link group relative flex items-center gap-2.5 rounded-lg px-2 py-1 text-sm",
+                    isActive ? "is-active font-medium" : "text-fg/75 hover:text-fg")}>
+                  <span className="nav-chip"><it.icon className="size-3.5" /></span>
                   <span className="truncate">{tr(it.label)}</span>
                   {it.badge === "approvals" && waiting > 0 && (
                     <span className="ml-auto min-w-5 rounded-full bg-danger px-1.5 text-center text-[10px] font-semibold leading-5 text-white">{waiting > 99 ? "99+" : waiting}</span>
@@ -193,7 +199,7 @@ export default function AppShell() {
           </div>
         </header>
         {!online && <div role="status" className="border-b bg-warning-soft px-4 py-2 text-center text-sm">You're offline. Changes won't save until you're connected again.</div>}
-        <main className="flex-1 overflow-y-auto"><div className="mx-auto max-w-7xl px-3 py-4 pb-24 sm:px-6 sm:py-6 lg:px-8 lg:pb-6"><div key={loc.pathname} className="page-enter"><Outlet /></div></div></main>
+        <main data-sec={sectionOf(loc.pathname)} className="sec-canvas flex-1 overflow-y-auto"><div className="mx-auto max-w-7xl px-3 py-4 pb-24 sm:px-6 sm:py-6 lg:px-8 lg:pb-6"><div key={loc.pathname} className="page-enter"><Outlet /></div></div></main>
         <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
           {tabs.map((it) => (
             <NavLink key={it.to} to={it.to} end={it.end} aria-label={it.to === "/approvals" && waiting ? `Approvals, ${waiting} waiting` : undefined}
